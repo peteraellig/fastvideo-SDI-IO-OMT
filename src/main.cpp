@@ -20,6 +20,7 @@
 #include <thread>
 #include <iostream>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -325,6 +326,7 @@ int wmain(int argc, wchar_t** wide) {
                           std::string(argv[7]) == "interlaced", argc >= 9 ? std::stoi(argv[8]) : 0, argc >= 10 && std::string(argv[9]) == "ndi",
                           argc >= 11 ? std::stoi(argv[10]) : 2);
         else if (argc == 2 && command == "--sources") listSources();
+        else if (argc == 2 && command == "--watch-sources") watchSources();
         else if (argc >= 3 && command == "--ndi-probe") // NAME_PART [SECONDS]
             probeNdi(argv[2], argc >= 4 ? std::stoi(argv[3]) : 0);
         else if (argc >= 3 && command == "--probe") // ADDRESS [SECONDS]

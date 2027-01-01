@@ -217,7 +217,7 @@ function build() {
     };
     row(output ? 'SDI output' : 'SDI input', (p, c) => isInput(p) === output ? el('div', 'gone', `${label(p)} is an ${output ? 'input ↓' : 'output ↑'}`) : buildPort(p, c), true);
     if (output) {
-      const b = el('button', '', '↻ Refresh'); b.id = 'refresh'; b.title = 'Look for OMT and NDI sources on the network again'; b.onclick = () => send('find');
+      const b = el('button', '', '↻ Refresh'); b.id = 'refresh'; b.title = 'New sources appear by themselves. This starts the search again.'; b.onclick = () => send('find');
       row('Source', (p, c) => c.source = select(p, 'source', 'Source')).append(b);
       row('', (p, c) => c.from = el('div', 'from cut')).style.minHeight = '0';
     } else {
@@ -315,11 +315,13 @@ function update(p) {
   c.run.setAttribute('aria-label', `${p.active ? 'Stop' : 'Start'} ${label(p)}`);
   c.run.disabled = p.phase === 'stopping' || (!p.active && (p.missing || p.inUse));
 }
+const canOpen = CSS.supports('selector(:open)');
 function fillSources(p, e) {
   const s = p.settings, lists = ['OMT', 'NDI'].map(kind => {
     const names = S.sources[kind] || [];
     return [kind, s.sourceKind === kind && s.source && !names.includes(s.source) ? [s.source, ...names] : names, names];
   });
+  if (canOpen && e.matches(':open')) return; // the list changes by itself, but not under the mouse
   if (!changed('src' + p.key, [lists, s.source, S.searching, S.searched])) return;
   const old = e.value;
   e.replaceChildren(new Option('Choose a source', ''));

@@ -682,6 +682,41 @@ void listSources() {
     std::cout << "]\n";
 }
 
+// For the window: keeps searching until "stop" and reports every change at once, so a source that appears later is in the list by itself.
+// "settled" comes after the first seconds; until then more sources are to be expected.
+void watchSources() {
+    std::unique_ptr<ndi::Runtime> runtime;
+    void* finder = nullptr;
+    std::string ndiError, sent;
+    try {
+        runtime = std::make_unique<ndi::Runtime>();
+        ndi::FindSettings settings{true, nullptr, nullptr};
+        finder = runtime->findCreate(&settings);
+        if (!finder) throw std::runtime_error("NDI search could not start");
+    } catch (const std::exception& e) { ndiError = e.what(); } // OMT works without NDI
+    for (int round = 0; running && !stopRequested(); ++round) {
+        std::set<std::string> omt, ndiNames; // sorted: another order is not a change
+        int count = 0;
+        char** addresses = omt_discovery_getaddresses(&count);
+        for (int i = 0; i < count; ++i) omt.insert(addresses[i]);
+        if (finder) {
+            uint32_t found = 0;
+            const ndi::Source* sources = runtime->findSources(finder, &found);
+            for (uint32_t i = 0; i < found; ++i) ndiNames.insert(sources[i].name);
+        }
+        auto list = [](const std::set<std::string>& names) {
+            std::string text;
+            for (auto& name : names) text += (text.empty() ? "" : ",") + json(name);
+            return "[" + text + "]";
+        };
+        const std::string line = "Sources={\"OMT\":" + list(omt) + ",\"NDI\":" + list(ndiNames) + ",\"ndiError\":" + json(ndiError) +
+                                 ",\"settled\":" + (round >= 12 ? "true" : "false") + "}\n";
+        if (line != sent) std::cout << (sent = line);
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    }
+    if (finder) runtime->findDestroy(finder);
+}
+
 void listNdiSources() {
     ndi::Runtime runtime;
     std::cout << '[';

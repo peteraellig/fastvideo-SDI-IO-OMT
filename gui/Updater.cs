@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace SdiConverter;
 
 /// <summary>
-/// fastvideo-update.exe (components/fastvideo_updater) looks for a newer version and asks in a window of its own. It reports "Update={json}" on
+/// fastvideo-update.exe (Z:\Projects\fastvideo_updater) looks for a newer version and asks in a window of its own. It reports "Update={json}" on
 /// stdout, "show" opens its window, and it ends with this program. Without the file there are simply no update notes.
 /// </summary>
 public sealed class Updater(Action<string, string> log, Action leave)

@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace SdiConverter;
 
 /// <summary>
-/// LANshare (components/OMT-Lanshare): shows the OMT and NDI sources of the network in the browser of an iPad. It is a program of its own,
+/// LANshare (Z:\Projects\OMT-Lanshare): shows the OMT and NDI sources of the network in the browser of an iPad. It is a program of its own,
 /// run here without its window: fvb.exe --child reports "Status={json}" on stdout and ends with "stop" or when this program is gone.
 /// The SDI ports do not depend on it. Its settings are its own (%LOCALAPPDATA%\FastVideoBrowser2), shared with the separately installed LANshare.
 /// </summary>

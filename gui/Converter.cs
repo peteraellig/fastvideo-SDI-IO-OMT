@@ -98,25 +98,67 @@ public sealed class Converter(ChannelConfiguration configuration)
         : Channels.Find(c => c != starting && c.Active && c.IsInput && string.Equals(c.Settings.Sender, starting.Settings.Sender, StringComparison.OrdinalIgnoreCase)) is { } other
             ? $"{other.Device.Name} already sends under this name." : null;
 
+    /// <summary>
+    /// Starts the search again and waits for its first result. The search process then goes on: sources that appear or go later change the list by themselves.
+    /// </summary>
     public async Task FindSourcesAsync()
     {
         if (Searching || closing) return;
         Searching = true;
-        try { await Task.WhenAll(Find("OMT", "--sources"), Find("NDI", "--ndi-sources")); }
+        StopFinder();
+        var settled = new TaskCompletionSource<string>();
+        try
+        {
+            StartFinder(settled);
+            var problem = await settled.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            SourceErrors["OMT"] = problem;
+            if (problem.Length > 0) Write(null, "warning", "Source search: " + problem);
+            if (SourceErrors["NDI"].Length > 0) Write(null, "warning", "NDI search: " + SourceErrors["NDI"]);
+        }
+        catch (Exception ex) { SourceErrors["OMT"] = ex.Message; Write(null, "warning", "Source search: " + ex.Message); }
         finally { Searching = false; Searched = true; }
         Write(null, "info", $"Sources found: {Sources["OMT"].Count} OMT, {Sources["NDI"].Count} NDI");
+    }
 
-        async Task Find(string kind, string command)
+    private EngineProcess? finder;
+
+    private void StartFinder(TaskCompletionSource<string>? settled)
+    {
+        var context = SynchronizationContext.Current!;
+        var run = new EngineProcess("--watch-sources");
+        var message = "";
+        run.Line += line => context.Post(_ =>
         {
-            try
-            {
-                using var doc = JsonDocument.Parse(await EngineProcess.QueryAsync(command));
-                Sources[kind] = doc.RootElement.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0)
+            if (finder != run) return;
+            if (!line.StartsWith("Sources=", StringComparison.Ordinal)) { message = line; return; }
+            using var document = JsonDocument.Parse(line[8..]);
+            var state = document.RootElement;
+            var done = state.GetProperty("settled").GetBoolean();
+            // The first search fills the list as it finds; a repeated one leaves the old list until it is complete.
+            if (!done && (Searched || !Searching)) return;
+            foreach (var kind in new[] { "OMT", "NDI" })
+                Sources[kind] = state.GetProperty(kind).EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0)
                     .Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
-                SourceErrors[kind] = "";
-            }
-            catch (Exception ex) { Sources[kind] = []; SourceErrors[kind] = ex.Message; Write(null, "warning", $"{kind} search: {ex.Message}"); }
-        }
+            SourceErrors["NDI"] = state.GetProperty("ndiError").GetString() ?? "";
+            if (done) settled?.TrySetResult("");
+        }, null);
+        run.Exited += code => context.Post(_ =>
+        {
+            run.Dispose();
+            if (finder != run) return;
+            finder = null; // TickAsync starts it again
+            settled?.TrySetResult(message.Length > 0 ? message : $"ended by itself (exit code {code})");
+        }, null);
+        finder = run;
+        try { run.Start(); }
+        catch { finder = null; run.Dispose(); throw; }
+    }
+
+    private void StopFinder()
+    {
+        var run = finder;
+        finder = null;
+        run?.RequestStop(); // it also ends when this program is gone
     }
 
     public async Task StartAllAsync()
@@ -166,6 +208,7 @@ public sealed class Converter(ChannelConfiguration configuration)
         while (batch || refreshing) await Task.Delay(25);
         await StopAllAsync();
         if (Channels.Any(c => c.Active)) { closing = false; return false; }
+        StopFinder();
         await Share.StopAsync(remember: false);
         Save();
         return true;
@@ -177,6 +220,8 @@ public sealed class Converter(ChannelConfiguration configuration)
         Load = load.Read(null);
         highLoad = load.LastCpuPercent >= 85 ? highLoad + 1 : 0;
         foreach (var channel in Channels) channel.Tick();
+        if (finder is null && Searched && !Searching && !closing && ticks % 10 == 9)
+            try { StartFinder(null); } catch (Exception) { } // the list stays as it was; the next try follows
         if (++ticks % 3 != 0 || polling || Busy || !Scanned || Channels.Any(c => c.Transitioning)) return;
         polling = true;
         try
