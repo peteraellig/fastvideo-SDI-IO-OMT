@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LANshare</title>
+<style>
+  :root { --bg: #0b2547; --panel: #1b4478; --panel2: #2a5a98; --deep: #0d2a4f; --line: #8cc4ff; --text: #fff; --dim: #d2e4fa; --yellow: #ffd84a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px/1.35 "Segoe UI", system-ui, sans-serif; user-select: none; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 16px; height: 74px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .t { flex: 1; min-width: 0; } .t div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #state { font-size: 18px; font-weight: 700; } #more { color: var(--dim); font-size: 14px; height: 20px; user-select: text; }
+  button { font: inherit; font-weight: 600; color: inherit; width: 150px; height: 38px; flex: none; border: 1px solid #8fe6a6; border-radius: 6px; background: #146b2a; cursor: pointer; }
+  button.stop { background: #b3261e; border-color: #ff9b94; } button:hover:enabled { border-color: #fff; } button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+  main { padding: 18px 20px; max-width: 760px; } p { margin: 0 0 12px; }
+  #problem { padding: 10px 14px; border: 1px solid var(--yellow); border-radius: 8px; background: var(--deep); font-weight: 600; } #problem[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header><div class="t"><div id="state">…</div><div id="more"></div></div><button id="switch" disabled>▶ Switch on</button></header>
+<main>
+  <p id="problem" hidden></p>
+  <p>LANshare shows the OMT and NDI sources of this network in the browser of an iPad, a phone or a computer, with picture and sound.</p>
+  <p>SDI inputs that are running are in its list by themselves. They keep sending as OMT or NDI at the same time.</p>
+  <p>It runs beside the SDI ports: whatever happens to it, the ports go on. If it is on, it starts again with the program.</p>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const put = (e, text) => { if (e.textContent !== text) e.textContent = text; };
+const send = cmd => window.chrome.webview.postMessage({ cmd });
+let phase = '';
+function show(s) {
+  phase = s.phase;
+  const on = phase === 'on' || phase === 'stopping';
+  put($('state'), { checking: '… LANshare: looking for the video encoder', unavailable: '⊘ LANshare cannot run on this computer', off: '○ LANshare is off', starting: '… LANshare is starting',
+    on: '● LANshare is on', stopping: '… LANshare is stopping', error: '⚠ LANshare could not start' }[phase]);
+  const viewers = `${s.viewers} viewer${s.viewers === 1 ? '' : 's'}`;
+  put($('more'), phase === 'on' ? [s.addresses[0], viewers, s.firewall ? '' : '⚠ firewall not open yet'].filter(Boolean).join(' · ') : s.gpu ? 'Video encoder: ' + s.gpu : '');
+  $('more').title = s.gpu ? 'Video encoder: ' + s.gpu : '';
+  // While it comes back after a crash it can be switched off, too.
+  const stop = on || phase === 'starting';
+  put($('switch'), stop ? '■ Switch off' : '▶ Switch on'); $('switch').classList.toggle('stop', stop);
+  $('switch').disabled = phase === 'checking' || phase === 'unavailable' || phase === 'stopping';
+  $('problem').hidden = !s.problem; put($('problem'), s.problem ? '⚠ ' + s.problem : '');
+}
+$('switch').onclick = () => send(phase === 'on' || phase === 'starting' ? 'off' : 'on');
+window.chrome.webview.addEventListener('message', e => { if (e.data.type === 'state') show(e.data.share); });
+send('ready');
+</script>
+</body>
+</html>

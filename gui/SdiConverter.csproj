@@ -1,0 +1,62 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <NoWarn>$(NoWarn);MSB3277;WFO1000</NoWarn>
+    <AssemblyName>fastvideo-io-sdi-omt</AssemblyName>
+    <RootNamespace>SdiConverter</RootNamespace>
+    <Title>FastVideo IO-SDI-OMT</Title>
+    <Product>FastVideo IO-SDI-OMT</Product>
+    <Description>FastVideo IO-SDI-OMT: Blackmagic SDI to OMT / NDI and back</Description>
+    <Authors>Peter Aellig</Authors>
+    <Company>Peter Aellig</Company>
+    <Copyright>Peter Aellig</Copyright>
+    <Version>2.2.0.0</Version>
+    <AssemblyVersion>2.2.0.0</AssemblyVersion>
+    <FileVersion>2.2.0.0</FileVersion>
+    <InformationalVersion>2.2.0.0</InformationalVersion>
+    <ApplicationIcon>Branding\sdi_converter.ico</ApplicationIcon>
+    <!-- The engine is built by CMake into the local build tree (not on the NAS). -->
+    <EngineDir Condition="'$(EngineDir)' == ''">$(LOCALAPPDATA)\sdi_converter2\build-io-sdi-omt\Release\</EngineDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3485.44" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The page of the window, shown by WebView2 from the program folder (no network port). -->
+    <Content Include="ui\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Branding\sdi_converter.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="$(EngineDir)sdi_converter_engine.exe" Link="sdi_converter_engine.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(EngineDir)libomt.dll" Link="libomt.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(EngineDir)libvmx.dll" Link="libvmx.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- LANshare and the update program, collected by scripts\stage-lanshare.ps1; the program also runs without them. -->
+    <Content Include="$(LOCALAPPDATA)\sdi_converter2\lanshare\**" LinkBase="lanshare" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(LOCALAPPDATA)\sdi_converter2\update\fastvideo-update.exe" Link="fastvideo-update.exe" Condition="Exists('$(LOCALAPPDATA)\sdi_converter2\update\fastvideo-update.exe')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\third_party\omt\LICENSE.txt" Link="OMT-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- ClickOnce needs the icon inside the project folder (a "..\images" path makes the manifest invalid); the master copy is images\sdi_converter.ico. -->
+  <Target Name="SyncBrandingIcon" BeforeTargets="PrepareForBuild">
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\images\sdi_converter.ico" DestinationFiles="$(MSBuildProjectDirectory)\Branding\sdi_converter.ico" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- F5 in Visual Studio always runs the current engine: configure and build it with CMake first (incremental, fast when unchanged). -->
+  <PropertyGroup>
+    <CMakeExe>$(MSBuildProgramFiles32)\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe</CMakeExe>
+    <CMakeExe Condition="'$(DevEnvDir)' != ''">$(DevEnvDir)CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe</CMakeExe>
+    <CMakeExe Condition="!Exists('$(CMakeExe)')">C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe</CMakeExe>
+  </PropertyGroup>
+  <Target Name="BuildEngine" BeforeTargets="BeforeBuild" Condition="'$(SkipEngineBuild)' != 'true'">
+    <Exec Command="&quot;$(CMakeExe)&quot; --preset windows-x64" WorkingDirectory="$(MSBuildProjectDirectory)\.." />
+    <Exec Command="&quot;$(CMakeExe)&quot; --build --preset release" WorkingDirectory="$(MSBuildProjectDirectory)\.." />
+  </Target>
+</Project>
+
+

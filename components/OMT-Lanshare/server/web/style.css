@@ -1,0 +1,164 @@
+/* Colours as in FastVideo with more contrast; orange from the logo. */
+:root { color-scheme: dark; --background: #111923; --card: #263a4f; --line: #6687aa; --control: #36516d;
+  --control-line: #8aabcd; --text: #f4f8fc; --muted: #c6d6e6; --link: #8fdcff; --accent: #267c68;
+  --accent-line: #3aa88e; --orange: #fc9500; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--background); color: var(--text); font: 17px/1.5 system-ui, "Segoe UI", sans-serif; }
+button, select, input { font: inherit; color: inherit; background: var(--control); border: 2px solid var(--control-line);
+  border-radius: 7px; padding: 10px 14px; min-height: 44px; }
+button { cursor: pointer; }
+button:hover { filter: brightness(1.12); }
+button.primary { background: var(--accent); border-color: var(--accent-line); color: #fff; }
+a { color: var(--link); }
+main { max-width: 760px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-left)); }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; }
+h1 { margin: 0; line-height: 0; }
+.wordmark { width: 444px; max-width: 100%; height: auto; }
+.card { background: var(--card); border: 3px solid var(--line); border-radius: 12px; padding: 18px; margin: 0 0 16px; }
+.card p { margin: 0 0 10px; }
+.card p:last-child { margin-bottom: 0; }
+.muted, #listMessage, #info, #firewallState, .info { color: var(--muted); }
+.info { margin-left: auto; text-align: right; font-size: 14px; }
+#update { visibility: hidden; font-size: 13px; font-weight: 600; background: var(--orange); border-color: #fff; color: #111923; }
+#update.on { visibility: visible; }
+.credit span:first-child:not(:empty)::after { content: " | "; white-space: pre; }
+#clock { display: block; font-size: 24px; color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* Access code: one field in the middle, large enough for a finger. */
+#login { max-width: 480px; padding-top: 12vh; text-align: center; }
+#loginForm { margin-top: 28px; display: grid; grid-template-columns: 1fr auto; gap: 10px; text-align: left; }
+#loginForm label, #loginMessage { grid-column: 1 / -1; margin: 0; }
+#code { min-width: 0; font-size: 20px; }
+#loginMessage { color: #ff8a8a; }
+#loginMessage:empty { display: none; }
+
+#sources button { display: flex; gap: 12px; align-items: center; width: 100%; margin-bottom: 10px;
+  padding: 18px 16px; text-align: left; overflow-wrap: anywhere; background: var(--card); border: 3px solid var(--line);
+  border-radius: 12px; }
+#sources b { font-size: 13px; color: #111923; background: var(--orange); border-radius: 6px; padding: 2px 7px; }
+
+#player { position: fixed; inset: 0; background: #000; }
+#video { width: 100%; height: 100%; object-fit: contain; }
+#player #message { position: absolute; top: 40%; width: 100%; text-align: center; padding: 0 16px; pointer-events: none; }
+#unmute { position: absolute; left: 50%; top: 55%; transform: translateX(-50%); }
+/* Player bar: left the way back and what is playing (name, below it the picture data), in the middle the
+   two-line logo, right the choices. All controls the same height (touch size). */
+#bar { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 8px 20px;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
+  padding: 8px 16px max(8px, env(safe-area-inset-bottom)); background: #111923e8;
+  border-top: 2px solid var(--line); transition: opacity .3s; }
+#bar.idle { opacity: 0; pointer-events: none; }
+#bar .side { display: flex; gap: 14px; align-items: center; min-width: 0; white-space: nowrap; }
+#bar .side.end { justify-content: flex-end; }
+#bar button, #bar select { min-height: 40px; padding: 6px 12px; border-width: 2px; }
+#bar button, #bar label { flex: none; }
+#bar label { margin: 0; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 15px; }
+#bar select { color: var(--text); font-size: 16px; }
+#bar #quality { width: 6.2em; }
+#bar #audio { width: 7.6em; }
+/* Sound on/off: same size in both states; off is red and shows a cross. */
+#bar #mute { width: 48px; padding: 0; display: grid; place-items: center; }
+#mute svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#mute .speaker { fill: currentColor; }
+#mute .cross, #mute.off .waves { display: none; }
+#mute.off .cross { display: inline; }
+#bar #mute.off { background: #8f2f36; border-color: #ff8a8a; }
+/* One line each: nothing wraps, name and info shrink (fitBar) and are cut only at the smallest font. */
+#bar .now { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+#player #name, #info { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#info { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.brand { line-height: 0; }
+.brand img { display: block; height: 40px; width: auto; }
+/* Narrow screens (iPad upright): choices in a second row, logo stays right of the source. */
+@media (max-width: 1100px) {
+  #bar { grid-template-columns: minmax(0, 1fr) auto; }
+  #bar .side.end { grid-column: 1 / -1; justify-content: flex-start; }
+}
+/* Phones: source row, choice row; the logo would only take room. */
+@media (max-width: 560px) {
+  #bar { gap: 8px 12px; }
+  .brand img { height: 30px; }
+  #bar .side.end { gap: 8px; }
+  #bar label { font-size: 13px; gap: 4px; }
+  #bar select { font-size: 15px; padding: 6px 8px; }
+  #bar #quality { width: 5.4em; }
+  #bar #audio { width: 6.4em; }
+  #bar #mute { width: 40px; }
+  #bar .word { display: none; }   /* the speaker button beside it says the same */
+  /* "Full screen" is too long for one row on a phone. */
+  #fullscreen { font-size: 0; padding: 6px 10px; }
+  #fullscreen::after { content: "Full"; font-size: 15px; }
+}
+
+label { display: inline-block; margin: 0 16px 8px 0; }
+#status { white-space: pre-line; overflow-wrap: anywhere; user-select: text; }
+#addresses { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 6px 14px; }
+#addresses .address { display: contents; }
+#addresses code { font: 20px/1.6 Consolas, monospace; color: var(--link); overflow-wrap: anywhere; user-select: text; }
+/* Fixed width so "Copied" does not move anything. */
+#addresses button { flex: none; width: 6.5em; min-height: 36px; padding: 4px 10px; font-size: 15px; }
+#firewallState.open { color: #5be37d; }
+#firewallState.closed { color: #ff6b6b; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.row > button { flex: none; white-space: nowrap; }
+dialog { width: min(640px, 92vw); max-height: 92vh; padding: 0; color: var(--text); background: var(--card);
+  border: 3px solid var(--line); border-radius: 12px; }
+dialog .inner { padding: 16px 18px; }
+dialog::backdrop { background: #000a; }
+dialog .title { font-size: 19px; }
+dialog h2 { margin: 14px 0 6px; font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em;
+  border-top: 1px solid var(--line); padding-top: 10px; }
+dialog p { margin: 0 0 6px; }
+.small { font-size: 13px; }
+#settingsWindow { width: min(740px, 94vw); max-height: 97vh; }
+/* Compact, so that all settings fit into the program window without scrolling. */
+#settingsWindow .inner { padding: 10px 18px; }
+#settingsWindow h2 { margin: 8px 0 4px; padding-top: 6px; }
+#settingsWindow p { margin-bottom: 3px; }
+#settingsWindow #rates { margin-bottom: 4px; }
+#settingsWindow #rates td { padding-top: 1px; padding-bottom: 1px; }
+#rates { border-collapse: collapse; margin-bottom: 8px; }
+#rates th, #rates td { padding: 2px 14px 2px 0; text-align: left; font-weight: normal; }
+#rates th { color: var(--muted); }
+#rates input { width: 6em; }
+/* The rate in use: thick bright frame (not only a colour). */
+#rates input.active { border-width: 3px; border-color: var(--text); font-weight: bold; }
+#settingsMessage:empty { display: none; }
+#settingsMessage { color: #ff6b6b; }
+#sourceList { margin: 12px 0; max-height: calc(80vh - 150px); overflow-y: auto; user-select: text; }
+#sourceList div { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+#sourceList b { font-size: 13px; color: #111923; background: var(--orange); border-radius: 6px; padding: 2px 7px; margin-right: 10px; }
+#sourceNotes:empty { display: none; }
+#message:empty { display: none; }
+#setupLink { margin-left: 16px; }
+input#port { width: 7em; }
+input#access { width: 14em; }
+input#name { width: 10em; margin-right: 2px; }
+#rate { display: block; }
+
+/* Setup page (program window): everything without scrolling. Controls only as high as the text;
+   the iPad page keeps its large touch targets. */
+.setup main { padding-top: 12px; padding-bottom: 8px; }
+.setup header { margin-bottom: 18px; row-gap: 10px; }
+.tagline { flex-basis: 100%; margin: 0; font-size: 17px; line-height: 1.4; color: var(--text); }
+.setup button, .setup select, .setup input { min-height: 0; padding: 3px 10px; border-radius: 6px; }
+.setup .card { padding: 10px 16px; margin-bottom: 10px; }
+.setup .card p { margin-bottom: 6px; }
+.setup label { margin-bottom: 4px; }
+.setup #addresses { gap: 2px 14px; }
+.setup #addresses code { line-height: 1.4; }
+.setup #addresses button { min-height: 0; padding: 1px 8px; }
+.setup main > p { margin: 0 0 6px; }
+#firewallState { display: block; }
+.credits { margin: 18px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.setup .credits { margin-top: 10px; }
+/* Footer with the computer's load, at the bottom of the window. */
+body.setup { min-height: 100vh; display: flex; flex-direction: column; }
+.setup main { width: 100%; }
+.system { width: 100%; max-width: 760px; margin: auto auto 0; padding: 6px max(16px, env(safe-area-inset-left)) 8px;
+  font-size: 12px; line-height: 1.5; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.system div { overflow: hidden; text-overflow: ellipsis; }
+/* Fixed boxes, wide enough for the largest value (100, 128.0, 999.9): digits never push the line around. */
+.system .n { display: inline-block; text-align: right; font-variant-numeric: tabular-nums; overflow: hidden; vertical-align: bottom; }
+.system .c3 { width: 3ch; } .system .c4 { width: 4.4ch; } .system .c5 { width: 4.4ch; }

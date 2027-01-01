@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FastVideo IO-SDI-OMT</title>
+<style>
+  /* The look of FastVideo Media Player: dark blue page, lighter blue containers, light blue edge. */
+  :root {
+    --bg: #0b2547; --panel: #1b4478; --panel2: #2a5a98; --hover: #3567aa; --deep: #0d2a4f;
+    --line: #8cc4ff; --soft: rgba(140, 196, 255, .45); --text: #ffffff; --dim: #d2e4fa; --yellow: #ffd84a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 15px/1.3 "Segoe UI", system-ui, sans-serif; user-select: none; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  button, select, input { font: inherit; color: inherit; }
+  button { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 0 14px; height: 34px; cursor: pointer; white-space: nowrap; font-weight: 600; }
+  button:hover:enabled { background: var(--hover); border-color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  select, input[type=text] { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; min-width: 0; width: 100%; height: 32px; }
+  select:disabled, input[type=text]:disabled { opacity: 1; background: var(--deep); border-color: var(--soft); cursor: default; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+  .cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #btnMeters[aria-pressed=true], #btnMeters[aria-pressed=true]:hover, #btnShare[aria-pressed=true], #btnShare[aria-pressed=true]:hover { background: #fff; color: #0b2547; }
+  #btnShare { width: 196px; padding: 0; }
+  .go { background: #146b2a; border-color: #8fe6a6; } .go:hover:enabled { background: #1b8436; }
+  .stop { background: #b3261e; border-color: #ff9b94; } .stop:hover:enabled { background: #cf3328; }
+
+  header { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; height: 54px; padding: 0 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header img { display: block; height: 31px; }
+  .hleft { display: flex; align-items: center; gap: 16px; font-size: 13px; color: var(--dim); white-space: nowrap; overflow: hidden; }
+  .hleft b { display: inline-block; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .hright { text-align: right; font-size: 13px; color: var(--dim); white-space: nowrap; overflow: hidden; }
+  /* comes out of the free space left of the buttons, which stay where they are */
+  #btnUpdate { background: var(--yellow); border-color: #fff; color: #0b2547; } #btnUpdate:hover:enabled { background: #ffe68a; }
+  #clock { color: var(--text); margin-left: 10px; font-variant-numeric: tabular-nums; }
+  .bar { flex: none; display: flex; gap: 10px; align-items: center; padding: 8px 24px; }
+  #sum { font-weight: 600; } #note { flex: 1; min-width: 0; color: var(--yellow); font-weight: 600; }
+
+  /* two containers; every port keeps its column, whether it is an input or an output */
+  main { flex: 0 1 auto; min-height: 0; overflow: auto; padding: 4px 24px 0; scrollbar-color: #6d9fd8 var(--deep); }
+  section { width: min(100%, var(--w, 1240px)); margin: 0 auto 12px; padding: 0 18px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  section + section { margin-bottom: 0; }
+  h2 { margin: 0 0 8px; padding: 7px 0 6px; font-size: 17px; font-weight: 700; border-bottom: 1px solid var(--soft); }
+  h2 small { font-size: 13px; font-weight: 400; margin-left: 10px; color: var(--dim); }
+  .g { display: grid; gap: 4px 10px; align-items: stretch; }
+  .l { display: flex; align-items: center; gap: 10px; min-height: 32px; font-weight: 600; white-space: nowrap; position: sticky; left: 0; z-index: 4; background: var(--panel); }
+  .l button { width: 104px; height: 28px; padding: 0; font-size: 14px; } .l button:disabled { opacity: 1; background: var(--deep); }
+  .cardname { height: 20px; font-size: 13px; color: var(--dim); font-weight: 600; text-align: center; border-bottom: 1px solid var(--soft); }
+  .port { position: relative; display: flex; align-items: center; gap: 12px; height: 68px; padding: 8px 10px; background: var(--deep); border: 1px solid var(--line); border-radius: 8px; }
+  .port > b { flex: 1; font-size: 19px; white-space: nowrap; }
+  .port.warning { border-color: var(--yellow); box-shadow: inset 0 0 0 1px var(--yellow); }
+  .port.error { border-color: #ffb3ad; box-shadow: inset 0 0 0 2px #ffb3ad; }
+  .pic { position: relative; flex: none; width: 82px; height: 46px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 4px; background: #06152b; color: var(--dim); font-size: 12px; line-height: 14px; text-align: center; }
+  .pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .dir { width: 66px; height: 38px; padding: 0; border: 0; font-weight: 700; font-size: 16px; }
+  .dir, .dir:hover:enabled { background: #fff; color: #0b2547; } .dir.out, .dir.out:hover:enabled { background: var(--yellow); }
+  .dir:hover:enabled { outline: 2px solid var(--line); outline-offset: 1px; } .dir:disabled { opacity: 1; }
+  /* used by another program: the whole column is grey, only the words stay readable */
+  .port.taken { background: #33475f; border-color: #8a9bb0; border-style: dashed; } .port.taken > b { color: #c3cedb; } .port.taken .pic { background: #22344a; color: #fff; }
+  .port.taken .dir, .port.taken .dir:hover { background: #7d8fa5; color: #0b2547; outline: 0; }
+  .taken-field, select.taken-field:disabled, input.taken-field[type=text]:disabled, .taken-field button:disabled { opacity: .4; } .run.taken-field { opacity: 1; }
+  /* loudest channel that goes on, at the edge of the picture; the scale is the one of the meters window */
+  .lev { position: absolute; right: 0; top: 0; bottom: 0; width: 9px; background: #06152b; border-left: 1px solid #06152b; }
+  .lev i { position: absolute; inset: 0; background: linear-gradient(to top, #7fc0ff 0 70%, #ffd84a 70% 98.4%, #fff 98.4%); clip-path: inset(100% 0 0 0); }
+  .gone { display: flex; align-items: center; justify-content: center; height: 68px; border: 1px dashed rgba(140, 196, 255, .6); border-radius: 8px; color: var(--dim); font-size: 14px; text-align: center; padding: 0 8px; }
+  select.need { border: 2px solid var(--yellow); }
+  .from { height: 18px; margin-top: -3px; padding-left: 8px; font-size: 13px; color: var(--dim); }
+  .run { display: flex; align-items: center; gap: 8px; height: 32px; white-space: nowrap; min-width: 0; }
+  .run span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; } .run .bad { font-weight: 600; }
+  .run button { width: 92px; height: 30px; padding: 0; flex: none; }
+  .set { width: 100%; height: 32px; padding: 0; }
+  /* faults: always a triangle and a word, never the colour alone */
+  .tri { flex: none; width: 17px; height: 16px; vertical-align: -3px; }
+  .warnb, .warnb:hover:enabled { position: absolute; left: 2px; top: 2px; width: 28px; height: 26px; padding: 0; border: 0; background: none; } .warnb .tri { width: 26px; height: 24px; vertical-align: top; }
+
+  /* more than four ports: same rows, narrower columns */
+  .many section { padding: 0 14px 10px; }
+  .many .g { column-gap: 8px; }
+  .many .port { display: grid; grid-template-columns: minmax(0, 1fr) 62px; grid-template-rows: 22px 28px; gap: 4px 8px; padding: 7px 8px; align-content: center; }
+  .many .port > b { font-size: 17px; line-height: 22px; text-align: center; }
+  .many .pic { grid-row: 1 / 3; width: 100%; height: auto; aspect-ratio: 16 / 9; align-self: center; }
+  .many .dir { width: 62px; height: 28px; font-size: 15px; }
+  .many select, .many input[type=text] { padding: 0 6px; font-size: 14px; }
+  .many .run { gap: 2px; font-size: 13px; } .many .run span { gap: 3px; } .many .run button { width: 60px; font-size: 13px; }
+  .many .l button { width: 96px; }
+
+  /* log: takes the space that is left */
+  .logwrap { flex: 1 0 150px; min-height: 0; display: flex; padding: 10px 24px; }
+  #log { width: min(100%, var(--w, 1240px)); margin: 0 auto; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 18px 8px; }
+  .many #log { padding: 6px 14px 8px; }
+  .lh { flex: none; display: flex; align-items: center; gap: 8px; margin-bottom: 6px; } .lh > b { font-size: 17px; margin-right: 8px; }
+  .lh button, .lh select { height: 28px; width: auto; padding: 0 10px; font-size: 14px; background: var(--deep); flex: none; }
+  .lh button[aria-pressed=true], .lh button[aria-pressed=true]:hover { background: #fff; color: #0b2547; font-weight: 700; }
+  .legal { flex: 1; min-width: 0; text-align: right; font-size: 11px; color: var(--dim); } .legal a { color: var(--text); }
+  #lines { flex: 1; min-height: 0; overflow: auto; background: var(--deep); border-radius: 6px; padding: 4px 10px; font-size: 14px; line-height: 22px; user-select: text; scrollbar-color: #6d9fd8 var(--deep); }
+  .ln { display: grid; grid-template-columns: 72px 78px 86px minmax(0, 1fr); } .ln > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ln.bad { font-weight: 600; } .ln time { color: var(--dim); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+  dialog { width: 640px; max-height: calc(100vh - 24px); overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 22px 20px; }
+  dialog::backdrop { background: rgba(5, 15, 32, .65); }
+  dialog h2 { display: flex; align-items: center; font-size: 19px; padding: 12px 0; } dialog h2 span { flex: 1; min-width: 0; }
+  dialog h3 { margin: 14px 0 8px; font-size: 14px; font-weight: 600; color: var(--dim); }
+  .f { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 9px 12px; align-items: center; } .f > label { color: var(--dim); }
+  .f .chk { grid-column: 1 / 3; display: flex; gap: 10px; align-items: center; color: var(--text); } .chk input { width: 18px; height: 18px; margin: 0; }
+  .state { height: 20px; margin-bottom: 10px; }
+  .figs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .figs div { background: var(--deep); border-radius: 6px; padding: 5px 10px; } .figs small { display: block; color: var(--dim); font-size: 13px; } .figs b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  #dLog { height: 104px; overflow: auto; background: var(--deep); border-radius: 6px; padding: 6px 10px; font-size: 13px; line-height: 19px; user-select: text; white-space: pre-wrap; scrollbar-color: #6d9fd8 var(--deep); } #dLog .bad { font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <div class="hleft"><span>CPU <b id="hCpu" style="width:34px">–</b></span><span>RAM <b id="hRam" style="width:34px">–</b></span><span>Engines <b id="hEng" style="width:112px">–</b></span></div>
+  <img src="logo_text.png" alt="FastVideo IO-SDI-OMT">
+  <div class="hright"><span id="version"></span><span id="clock"></span></div>
+</header>
+<div class="bar">
+  <span id="sum">Looking for ports …</span><span id="note" class="cut" role="status"></span>
+  <button id="btnUpdate" hidden title="A new version can be installed">↑ Update</button>
+  <button id="btnShare">LANshare</button>
+  <button id="btnMeters" title="Small window with the audio levels of all ports; it stays above other programs">♪ Audio meters</button>
+  <button id="btnStart" class="go" title="Start every port that has a name or a source">▶ Start all</button>
+  <button id="btnStop" class="stop">■ Stop all</button>
+</div>
+<main id="main">
+  <section><h2>OUTPUTS <small>Network → SDI</small></h2><div class="g" id="gOut"></div></section>
+  <section><h2>INPUTS <small>SDI → network</small></h2><div class="g" id="gIn"></div></section>
+</main>
+<div class="logwrap"><div id="log">
+  <div class="lh"><b>LOG</b><button id="lAll">All</button><button id="lBad"></button><select id="lPort" aria-label="Show the log of"></select>
+    <span class="legal cut">OMT is built in, <a href="#" id="lOmt">MIT licence</a> · NDI® is a registered trademark of Vizrt NDI AB, <a href="#" id="lNdi">ndi.video</a></span>
+    <button id="lCopy" title="Copy the lines shown">Copy</button><button id="lClear" title="Empty the log; warnings at the ports stay">Clear log</button></div>
+  <div id="lines" role="log" tabindex="0" aria-label="Log"></div>
+</div></div>
+<dialog id="dlg" aria-labelledby="dTitle">
+  <h2><span id="dTitle" class="cut"></span><button id="dClose">Close</button></h2>
+  <div class="state cut" id="dState"></div>
+  <div class="f" id="form">
+    <label for="fKind" data-out>Source type</label><select data-out id="fKind" data-f="sourceKind"><option>OMT</option><option>NDI</option></select>
+    <label for="fSource" data-out>Source (can be typed)</label><input data-out type="text" id="fSource" data-f="source" spellcheck="false" placeholder="HOST (name), for a source that is not in the list">
+    <label for="fBuffer" data-out>Buffer</label><select data-out id="fBuffer" data-f="buffer" title="More pictures = more delay, but safer on a shaky network"></select>
+    <label for="fQuality" data-in>OMT quality</label><select data-in id="fQuality" data-f="quality"><option>High</option><option>Normal</option><option>Low</option></select>
+    <label for="fDuplicate" data-in>If the name exists</label><select data-in id="fDuplicate" data-f="duplicate"><option>Abort</option><option>Add a number</option><option>Retry until free</option><option>Retry 10 minutes</option></select>
+    <label class="chk"><input type="checkbox" data-f="ndiReferenceLevel"> NDI audio at NDI reference level (+20 dB)</label>
+    <label class="chk"><input type="checkbox" data-f="autoRestart"> Restart by itself after an error</label>
+    <label class="chk"><input type="checkbox" data-f="autoStart"> Start when the program opens</label>
+  </div>
+  <h3>Figures</h3><div class="figs" id="figs"></div>
+  <h3>Log</h3><div id="dLog" tabindex="0"></div>
+</dialog>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const send = (cmd, more) => window.chrome.webview.postMessage(Object.assign({ cmd }, more));
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const put = (e, text) => { if (e.textContent !== text) e.textContent = text; if (e.classList.contains('cut')) e.title = text; };
+const triangle = level => {
+  const bad = level === 'error', t = el('template');
+  t.innerHTML = `<svg class="tri" viewBox="0 0 26 24" aria-hidden="true"><path d="M13 2 24.5 22.5H1.5Z" fill="${bad ? '#c8281e' : '#ffd84a'}" stroke="${bad ? '#fff' : '#0b2547'}" stroke-width="1.6" stroke-linejoin="round"/><path d="M13 9v6.6M13 18.2v1.8" stroke="${bad ? '#fff' : '#0b2547'}" stroke-width="2.6"/></svg>`;
+  return t.content.firstChild;
+};
+const AUDIO = {
+  Groups: [1, 2, 3, 4].map(n => ['Group ' + n, `Group ${n}  (ch ${n * 4 - 3}–${n * 4})`]),
+  All: [['8 channels', '8 channels  (1–8)'], ['16 channels', '16 channels  (1–16)']],
+  Stereo: [1, 3, 5, 7].map(n => [`Stereo ${n}&${n + 1}`]),
+  Mono: Array.from({ length: 16 }, (_, n) => ['Mono ' + (n + 1)]),
+  '—': [['Off']]
+};
+for (let n = 2; n <= 8; n++) $('fBuffer').add(new Option(n + ' pictures', n));
+
+let S = null, LOG = [], cells = {}, wantFocus = '', dialogKey = null;
+const pictures = {};    // key -> newest small picture
+const touched = {};     // key|field -> time of the last own change: an older state must not put the old value back
+const port = key => S && S.ports.find(p => p.key === key);
+const isInput = p => p.settings.direction === 'Input';
+const label = p => 'SDI ' + p.number;
+let keys = {};
+const changed = (name, value) => { const k = JSON.stringify(value); if (keys[name] === k) return false; keys[name] = k; return true; };
+const split = name => { const m = /^(.*?) \((.*)\)$/.exec(name); return m ? { host: m[1], name: m[2] } : { host: '', name }; };
+
+// ---- ports ----
+// Ports of one card stand together; a gap after each card, and after every fourth port of a bigger card.
+function columns() {
+  const groups = new Map();
+  for (const p of S.ports) { const g = p.group ? String(p.group) : p.key; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(p); }
+  const list = [];
+  for (const ports of groups.values()) ports.forEach((p, i) => { if (list.length && i % 4 === 0) list.push(null); list.push(p); });
+  return { list, groups: [...groups.values()] };
+}
+
+function build() {
+  const { list, groups } = columns(), many = S.ports.length > 4, at = {};
+  document.querySelectorAll('.port').forEach(e => at[e.dataset.key] = e.getBoundingClientRect().top);
+  const focus = document.activeElement && document.activeElement.dataset.id;
+  cells = {};
+  for (const p of S.ports) cells[p.key] = {};
+  document.body.classList.toggle('many', many);
+  const gaps = list.filter(p => !p).length, n = S.ports.length;
+  document.body.style.setProperty('--w', many ? Math.max(1640, 220 + n * 180) + 'px' : n === 4 || !n ? '1240px' : 240 + n * 250 + 'px');
+  for (const s of document.querySelectorAll('section')) s.style.minWidth = many ? 195 + n * 146 + gaps * 14 + (n - 1) * 8 + 'px' : '';
+  const template = (many ? '165px ' : '200px ') + list.map(p => p ? 'minmax(0, 1fr)' : '6px').join(' ');
+  for (const [box, output] of [[$('gOut'), true], [$('gIn'), false]]) {
+    box.replaceChildren(); box.style.gridTemplateColumns = template;
+    if (!n) { box.append(el('div', '', S.scanned ? 'No SDI port found. Check the card and Blackmagic Desktop Video.' : 'Looking for ports …')); box.style.gridTemplateColumns = ''; continue; }
+    let line = 0; // every cell gets its row and column, so that nothing can slip into a gap
+    if (groups.length > 1 && output) {
+      line = 1;
+      for (const ports of groups) {
+        const c = el('div', 'cardname cut', ports[0].model || ports[0].name), from = list.indexOf(ports[0]) + 2;
+        c.style.gridArea = `1 / ${from} / 2 / ${list.indexOf(ports[ports.length - 1]) + 3}`; box.append(c);
+      }
+    }
+    const row = (title, make, always) => {
+      const l = el('div', 'l', title); line++; l.style.gridArea = `${line} / 1`; box.append(l);
+      list.forEach((p, i) => { const e = (p && (always || isInput(p) !== output) ? make(p, cells[p.key]) : el('div')); e.style.gridArea = `${line} / ${i + 2}`; box.append(e); });
+      return l;
+    };
+    row(output ? 'SDI output' : 'SDI input', (p, c) => isInput(p) === output ? el('div', 'gone', `${label(p)} is an ${output ? 'input ↓' : 'output ↑'}`) : buildPort(p, c), true);
+    if (output) {
+      const b = el('button', '', '↻ Refresh'); b.id = 'refresh'; b.title = 'Look for OMT and NDI sources on the network again'; b.onclick = () => send('find');
+      row('Source', (p, c) => c.source = select(p, 'source', 'Source')).append(b);
+      row('', (p, c) => c.from = el('div', 'from cut')).style.minHeight = '0';
+    } else {
+      row('Name in the network', (p, c) => {
+        const e = c.sender = el('input'); e.type = 'text'; e.maxLength = 80; e.spellcheck = false; name(e, p, 'sender', 'Name in the network');
+        e.onchange = () => change(p.key, 'sender', e.value); e.onkeydown = ev => { if (ev.key === 'Enter') e.blur(); else if (ev.key === 'Escape') { e.value = port(p.key).settings.sender; e.blur(); } };
+        return e;
+      });
+      row('Send as', (p, c) => { c.output = select(p, 'output', 'Send as'); for (const o of ['OMT', 'NDI', 'OMT + NDI']) c.output.add(new Option(o)); return c.output; });
+    }
+    row('Audio', (p, c) => {
+      c.audio = select(p, 'audio', 'Audio');
+      for (const g in AUDIO) { const o = el('optgroup'); o.label = g; for (const [v, t] of AUDIO[g]) o.append(new Option(t || v, v)); c.audio.append(o); }
+      return c.audio;
+    });
+    row('Status', (p, c) => { const e = el('div', 'run'); c.status = el('span'); c.run = el('button'); name(c.run, p, 'run'); c.run.onclick = () => toggle(p.key); e.append(c.status, c.run); return e; });
+    row('Settings', (p, c) => { const b = c.set = el('button', 'set', '⚙ Settings'); name(b, p, 'set', 'Settings'); b.onclick = () => openSettings(p.key); return b; });
+  }
+  keys = { layout: keys.layout };
+  if (focus) { const e = document.querySelector(`[data-id="${CSS.escape(focus)}"]`); if (e) e.focus({ preventScroll: true }); }
+  // a port that changes its side glides there
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) for (const e of document.querySelectorAll('.port')) {
+    const d = at[e.dataset.key] - e.getBoundingClientRect().top;
+    if (Math.abs(d) > 20) { e.style.zIndex = 5; e.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.7,.2,1)' }); }
+  }
+}
+function name(e, p, field, text) { e.dataset.id = p.key + '|' + field; if (text) e.setAttribute('aria-label', `${text} of ${label(p)}`); }
+function select(p, field, text) {
+  const e = el('select'); name(e, p, field, text);
+  e.onchange = () => {
+    if (field !== 'source') return change(p.key, field, e.value);
+    touched[p.key + '|source'] = Date.now();
+    if (!e.value) return send('set', { key: p.key, field: 'source', value: '' });
+    const [kind, ...rest] = e.value.split('|'); send('connect', { key: p.key, kind, source: rest.join('|') });
+  };
+  return e;
+}
+function buildPort(p, c) {
+  const e = c.port = el('div', 'port'); e.dataset.key = p.key;
+  c.pic = el('div', 'pic'); c.img = el('img'); c.img.alt = ''; c.img.draggable = false; c.hint = el('span'); c.lev = el('div', 'lev'); c.lev.append(el('i')); c.lev.title = 'Audio level'; c.pic.append(c.img, c.hint, c.lev);
+  c.dir = el('button', 'dir'); name(c.dir, p, 'dir');
+  c.dir.onclick = () => { const q = port(p.key); if (!q.active) wantFocus = p.key + '|' + (isInput(q) ? 'source' : 'sender'); send('set', { key: p.key, field: 'direction', value: isInput(q) ? 'Output' : 'Input' }); };
+  const title = el('b', '', label(p)); title.title = `${p.name}\nConnectors: in ${p.inputs || '–'}, out ${p.outputs || '–'}`;
+  e.append(c.pic, title, c.dir);
+  return e;
+}
+function change(key, field, value) { touched[key + '|' + field] = Date.now(); send('set', { key, field, value }); }
+const fresh = (p, field) => Date.now() - (touched[p.key + '|' + field] || 0) < 700;
+function toggle(key) {
+  const p = port(key), c = cells[key]; if (!p) return;
+  if (!p.active && !isInput(p) && !p.settings.source) { say(`${label(p)}: choose a source first`); c.source.focus(); return; }
+  if (!p.active && isInput(p) && !p.settings.sender && !c.sender.value.trim()) { say(`${label(p)}: enter a name first`); c.sender.focus(); return; }
+  send(p.active ? 'stop' : 'start', { key });
+}
+
+function update(p) {
+  const c = cells[p.key], s = p.settings, input = isInput(p), f = p.fault, locked = p.active || p.inUse;
+  c.port.classList.toggle('taken', p.inUse); c.lev.style.display = p.active ? '' : 'none';
+  for (const e of [c.sender, c.output, c.source, c.from, c.audio, c.run.parentElement, c.set]) if (e) e.classList.toggle('taken-field', p.inUse);
+  c.port.classList.toggle('warning', !!f && f.level === 'warning'); c.port.classList.toggle('error', !!f && f.level === 'error');
+  if (changed('tri' + p.key, f)) {
+    if (c.tri) c.tri.remove();
+    c.tri = null;
+    if (f && f.level !== 'info') {
+      const b = c.tri = el('button', 'warnb'); b.title = f.text; b.setAttribute('aria-label', `${f.level} at ${label(p)}: ${f.text}`); b.append(triangle(f.level));
+      b.onclick = () => { onlyPort = p.key; onlyBad = true; renderLog(); }; c.pic.after(b);
+    }
+  }
+  const show = p.active && p.picture && !!pictures[p.key];
+  if (!p.active) delete pictures[p.key];
+  c.img.hidden = !show; c.hint.hidden = show; c.img.style.display = show ? '' : 'none';
+  put(c.hint, f && f.hint ? f.hint : p.active ? '…' : 'no picture');
+  put(c.dir, input ? 'IN' : 'OUT'); c.dir.classList.toggle('out', !input); c.dir.setAttribute('aria-label', `${label(p)} direction, now ${input ? 'IN' : 'OUT'}`);
+  const other = input ? p.playback : p.capture;
+  c.dir.disabled = !other || p.inUse; c.dir.title = p.inUse ? f.text : !other ? `The driver offers no ${input ? 'output' : 'input'} here` : p.active ? 'Stop the port first' : `Make this port an ${input ? 'output' : 'input'}`;
+  if (input) {
+    c.sender.disabled = locked;
+    if (!fresh(p, 'sender') && document.activeElement !== c.sender && c.sender.value !== s.sender) c.sender.value = s.sender;
+    c.sender.title = p.sendingAs || s.sender;
+    c.output.disabled = locked; if (!fresh(p, 'output') && c.output.value !== s.output) c.output.value = s.output;
+  } else {
+    fillSources(p, c.source); c.source.disabled = locked;
+    const value = s.source ? s.sourceKind + '|' + s.source : ''; if (!fresh(p, 'source') && c.source.value !== value) c.source.value = value;
+    c.source.classList.toggle('need', !s.source && !p.inUse); c.source.title = s.source;
+    const found = (S.sources[s.sourceKind] || []).includes(s.source), host = split(s.source).host;
+    put(c.from, !s.source ? '' : [s.sourceKind, host].filter(Boolean).join(' · ') + (!found && S.searched && !p.picture ? ' · not in the list' : ''));
+  }
+  c.audio.disabled = locked; c.set.disabled = p.inUse; if (!fresh(p, 'audio') && c.audio.value !== s.audio) c.audio.value = s.audio;
+  if (changed('st' + p.key, [f && f.level, f && f.word, p.phase, p.format, p.picture, p.status])) {
+    c.status.className = f && f.level !== 'info' ? 'bad' : ''; c.status.title = f ? f.text : p.status;
+    if (f) c.status.replaceChildren(...(f.level === 'info' ? ['⊘ ' + f.word] : [triangle(f.level), f.word]));
+    else c.status.replaceChildren(p.phase === 'running' && p.picture ? '▶ ' + p.format.replace(/ (PAL|NTSC)$/, '') : p.active ? '… ' + (p.phase === 'stopping' ? 'Stopping' : 'Starting') : '■ Stopped');
+  }
+  put(c.run, p.active ? '■ Stop' : '▶ Start'); c.run.classList.toggle('stop', p.active); c.run.classList.toggle('go', !p.active);
+  c.run.setAttribute('aria-label', `${p.active ? 'Stop' : 'Start'} ${label(p)}`);
+  c.run.disabled = p.phase === 'stopping' || (!p.active && (p.missing || p.inUse));
+}
+function fillSources(p, e) {
+  const s = p.settings, lists = ['OMT', 'NDI'].map(kind => {
+    const names = S.sources[kind] || [];
+    return [kind, s.sourceKind === kind && s.source && !names.includes(s.source) ? [s.source, ...names] : names, names];
+  });
+  if (!changed('src' + p.key, [lists, s.source, S.searching, S.searched])) return;
+  const old = e.value;
+  e.replaceChildren(new Option('Choose a source', ''));
+  for (const [kind, names, found] of lists) {
+    const g = el('optgroup'); g.label = kind + (names.length ? '' : S.searching || !S.searched ? '  (searching …)' : '  (none found)');
+    for (const n of names) {
+      const { host, name } = split(n), chosen = s.sourceKind === kind && s.source === n;
+      // the chosen one stands alone in the closed field, its computer is written below
+      g.append(new Option(chosen ? name : name + (host ? '  ·  ' + host : ''), kind + '|' + n));
+    }
+    e.append(g);
+  }
+  e.value = old;
+}
+
+// The bar shows the loudest channel that goes on; -60 dB is empty, 0 dB is full.
+function levels(ports) {
+  if (S) for (const p of S.ports) {
+    const c = cells[p.key], all = ports[p.key] || [];
+    if (!c || !c.lev) continue;
+    const top = Math.max(-90, ...p.passedOn.map(n => n < all.length ? all[n] : -90));
+    c.lev.firstChild.style.clipPath = `inset(${100 - Math.min(100, Math.max(0, (top + 60) / 0.6))}% 0 0 0)`;
+  }
+}
+
+// ---- log ----
+let onlyPort = '', onlyBad = false;
+const from = x => x.number ? 'SDI ' + x.number : x.key === 'share' ? 'LANshare' : '';
+function logLine(x, short) {
+  const bad = x.level !== 'info', e = el('div', (short ? '' : 'ln') + (bad ? ' bad' : ''));
+  const word = bad ? [triangle(x.level), x.level === 'error' ? ' Error' : ' Warning'] : [];
+  if (short) { e.append(x.time + '  ', ...word, bad ? '  ' + x.text : x.text); return e; }
+  const level = el('span'); level.append(...word);
+  const text = el('span', '', x.text); text.title = x.text;
+  e.append(el('time', '', x.time), el('span', '', from(x)), level, text);
+  return e;
+}
+const shown = () => LOG.filter(x => (!onlyBad || x.level !== 'info') && (!onlyPort || x.key === onlyPort)).reverse(); // the newest on top
+function renderLog() {
+  if (!S) return;
+  if (onlyPort && onlyPort !== 'share' && !port(onlyPort)) onlyPort = '';
+  $('lAll').setAttribute('aria-pressed', !onlyBad); $('lBad').setAttribute('aria-pressed', onlyBad);
+  $('lBad').replaceChildren(triangle('warning'), ` Warnings and errors (${LOG.filter(x => x.level !== 'info').length})`);
+  if (changed('lp', S.ports.map(p => [p.key, p.number]))) $('lPort').replaceChildren(new Option('All ports', ''), ...S.ports.map(p => new Option(label(p), p.key)), new Option('LANshare', 'share'));
+  $('lPort').value = onlyPort;
+  const box = $('lines'), top = box.scrollTop, list = shown();
+  box.replaceChildren(...(list.length ? list.map(x => logLine(x)) : [el('div', '', LOG.length ? 'Nothing to show with this choice' : 'The log is empty')]));
+  box.scrollTop = top;
+  renderDialogLog();
+}
+$('lAll').onclick = () => { onlyBad = false; onlyPort = ''; renderLog(); };
+$('lBad').onclick = () => { onlyBad = true; renderLog(); };
+$('lPort').onchange = e => { onlyPort = e.target.value; renderLog(); };
+$('lCopy').onclick = () => send('copy', { text: shown().map(x => [x.time, from(x), x.level === 'info' ? '' : x.level, x.text].join('\t')).join('\r\n') });
+$('lClear').onclick = () => send('clearLog');
+
+// ---- settings of one port ----
+function openSettings(key) { dialogKey = key; delete keys.fig; for (const c of $('form').querySelectorAll('[data-f]')) delete touched[key + '|' + c.dataset.f]; renderDialog(); renderDialogLog(); $('dlg').showModal(); }
+$('dClose').onclick = () => $('dlg').close();
+$('dlg').onclose = () => dialogKey = null;
+function renderDialogLog() { if (dialogKey) $('dLog').replaceChildren(...LOG.filter(x => x.key === dialogKey).reverse().map(x => logLine(x, true))); }
+function renderDialog() {
+  if (!dialogKey) return;
+  const p = port(dialogKey); if (!p) { $('dlg').close(); return; }
+  const s = p.settings, input = isInput(p);
+  put($('dTitle'), `${label(p)} · ${input ? 'Input' : 'Output'} · ${p.name}`);
+  put($('dState'), (p.fault ? p.fault.text : p.status) + (p.active ? ` · CPU ${p.cpu.toFixed(1)}% · ${p.ramMb} MB` : ''));
+  for (const e of $('form').querySelectorAll('[data-in]')) e.style.display = input ? '' : 'none';
+  for (const e of $('form').querySelectorAll('[data-out]')) e.style.display = input ? 'none' : '';
+  for (const c of $('form').querySelectorAll('[data-f]')) {
+    const f = c.dataset.f, v = s[f];
+    c.disabled = p.active && f !== 'autoRestart' && f !== 'autoStart';
+    if (f === 'ndiReferenceLevel') c.disabled = c.disabled || !(input ? s.output.includes('NDI') : s.sourceKind === 'NDI');
+    if (f === 'quality' || f === 'duplicate') c.disabled = c.disabled || !s.output.includes('OMT');
+    if (fresh(p, f) || (c.type === 'text' && document.activeElement === c)) continue;
+    if (c.type === 'checkbox') c.checked = v; else if (c.value !== String(v)) c.value = String(v);
+  }
+  const fig = p.figures.length ? p.figures : (input ? ['Pictures', 'Lost pictures', 'Lost audio samples', 'Errors', 'Encode average', 'Encode P95'] : ['Pictures', 'Late', 'Dropped', 'Repeated', 'Resyncs', 'Silent samples']).map(n => [n, '–']);
+  if (changed('fig', fig)) $('figs').replaceChildren(...fig.map(([n, v]) => { const d = el('div'); d.append(el('small', 'cut', n), el('b', '', v)); return d; }));
+}
+$('form').addEventListener('change', e => {
+  const c = e.target, f = c.dataset.f; if (!f || !dialogKey) return;
+  change(dialogKey, f, c.type === 'checkbox' ? c.checked : f === 'buffer' ? +c.value : c.value);
+});
+
+// ---- everything else ----
+let noteId = 0, noteUntil = 0, noteText = '';
+function say(text) { noteText = text; noteUntil = Date.now() + 4000; note(); setTimeout(note, 4050); }
+function note() { put($('note'), Date.now() < noteUntil ? noteText : S.problem ? '⚠ ' + S.problem : S.system.high ? '⚠ System CPU above 85 %' : ''); }
+
+function render() {
+  const n = S.ports.length, ins = S.ports.filter(isInput).length, on = S.ports.filter(p => p.active).length, models = [...new Set(S.ports.map(p => p.model).filter(Boolean))];
+  put($('sum'), !S.scanned ? 'Looking for ports …' : [models.join(' + '), `${n} port${n === 1 ? '' : 's'}`, `${n - ins} out`, `${ins} in`, `${on} running`].filter(Boolean).join(' · '));
+  put($('version'), `version ${S.version} | Peter Aellig`);
+  $('btnUpdate').hidden = !S.update; put($('btnUpdate'), '↑ Update ' + S.update);
+  put($('hCpu'), S.system.cpu); put($('hRam'), S.system.ram);
+  put($('hEng'), S.ports.reduce((a, p) => a + p.cpu, 0).toFixed(1) + '% · ' + S.ports.reduce((a, p) => a + p.ramMb, 0) + ' MB');
+  $('btnMeters').setAttribute('aria-pressed', S.meters);
+  const h = S.share, closed = h.phase === 'on' && !h.firewall;
+  $('btnShare').setAttribute('aria-pressed', S.shareOpen);
+  put($('btnShare'), h.phase === 'on' ? `${closed ? '⚠' : '●'} LANshare on · ${h.viewers}` : { checking: '… LANshare', unavailable: '⊘ LANshare', off: '○ LANshare off', starting: '… LANshare starting', stopping: '… LANshare stopping', error: '⚠ LANshare' }[h.phase]);
+  $('btnShare').title = h.problem || (h.phase === 'on' ? `${h.addresses[0]}\n${h.viewers} viewer${h.viewers === 1 ? '' : 's'}${closed ? '\nThe Windows firewall is not open yet' : ''}` : 'Show the OMT and NDI sources of the network in the browser of an iPad, also the running SDI inputs');
+  $('btnStart').disabled = S.busy || !n; $('btnStop').disabled = !on;
+  if (S.messageId !== noteId) { noteId = S.messageId; say(S.message); } else note();
+  if (changed('layout', [S.scanned, S.ports.map(p => [p.key, p.number, p.group, p.model, p.name, p.settings.direction])])) { build(); renderLog(); }
+  for (const p of S.ports) update(p);
+  const r = $('refresh'); if (r) { r.disabled = S.searching; put(r, S.searching ? 'Searching …' : '↻ Refresh'); }
+  if (wantFocus) {
+    const e = document.querySelector(`[data-id="${CSS.escape(wantFocus)}"]`);
+    if (e) { wantFocus = ''; e.focus({ preventScroll: true }); if (e.select) e.select(); }
+  }
+  renderDialog();
+}
+$('btnMeters').onclick = () => send('meters'); $('btnShare').onclick = () => send('share'); $('btnUpdate').onclick = () => send('update');
+$('btnStart').onclick = () => send('startAll'); $('btnStop').onclick = () => send('stopAll');
+$('lNdi').onclick = e => { e.preventDefault(); send('open', { what: 'ndi' }); }; $('lOmt').onclick = e => { e.preventDefault(); send('open', { what: 'omt' }); };
+const tick = () => put($('clock'), new Date().toLocaleString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })); tick(); setInterval(tick, 500);
+
+window.chrome.webview.addEventListener('message', e => {
+  const m = e.data;
+  if (m.type === 'state') { S = m; render(); }
+  else if (m.type === 'levels') levels(m.ports);
+  else if (m.type === 'log') { LOG = m.entries; renderLog(); }
+  else if (m.type === 'picture') {
+    const c = cells[m.key]; pictures[m.key] = true;
+    if (c && c.img) { c.img.src = 'data:image/jpeg;base64,' + m.data; if (S) update(port(m.key)); }
+  }
+});
+send('ready');
+</script>
+</body>
+</html>

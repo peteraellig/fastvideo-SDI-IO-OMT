@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Audio meters</title>
+<style>
+  :root { --bg: #0b2547; --panel: #1b4478; --deep: #0d2a4f; --line: #8cc4ff; --soft: rgba(140, 196, 255, .45); --text: #fff; --dim: #d2e4fa; --yellow: #ffd84a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.3 "Segoe UI", system-ui, sans-serif; user-select: none; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  main { flex: 1; min-height: 0; overflow: auto; display: grid; gap: 8px; padding: 8px 10px 0; grid-template-columns: repeat(auto-fit, minmax(285px, 1fr)); grid-auto-rows: minmax(165px, 1fr); scrollbar-color: #6d9fd8 var(--deep); }
+  .p { display: flex; flex-direction: column; min-width: 0; padding: 6px 10px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .p.off { border-color: var(--soft); } .p.off .m { opacity: .45; } .p.taken { background: #33475f; border: 1px dashed #8a9bb0; }
+  .h { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; } .h b { font-size: 16px; } .h em { font-style: normal; font-weight: 700; font-size: 12px; padding: 0 6px; border-radius: 4px; background: #fff; color: #0b2547; } .h em.out { background: var(--yellow); }
+  .taken .h em { background: #7d8fa5; }
+  .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .h .cut { flex: 1; color: var(--dim); font-size: 13px; }
+  .s { height: 20px; font-weight: 600; }
+  .m { flex: 1; min-height: 0; display: grid; grid-template-columns: 24px repeat(4, minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 4px); column-gap: 2px; grid-template-rows: minmax(0, 1fr) 17px; }
+  .scale { position: relative; font-size: 10px; line-height: 10px; color: var(--dim); text-align: right; margin-right: 3px; } .scale span { position: absolute; right: 0; transform: translateY(50%); } .scale span:first-child { transform: translateY(85%); }
+  /* lines at -10, -20 and -40 dB over every bar */
+  .b { position: relative; background: var(--deep); border-radius: 2px; overflow: hidden; }
+  .b i { position: absolute; inset: 0; background: linear-gradient(to top, #7fc0ff 0 70%, #ffd84a 70% 98.4%, #fff 98.4%); clip-path: inset(100% 0 0 0); }
+  .b::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, transparent 33.3%, #0b2547 33.3% calc(33.3% + 1px), transparent calc(33.3% + 1px) 66.6%, #0b2547 66.6% calc(66.6% + 1px), transparent calc(66.6% + 1px) 83.3%, #0b2547 83.3% calc(83.3% + 1px), transparent calc(83.3% + 1px)); }
+  .b.none { background: none; border: 1px dashed var(--soft); } .b.none i, .b.none::after { display: none; }
+  .n { font-size: 10px; letter-spacing: -.3px; line-height: 16px; text-align: center; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .n.on { background: #fff; color: #0b2547; font-weight: 700; border-radius: 3px; margin-top: 1px; line-height: 15px; }
+  footer { flex: none; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; font-size: 12px; color: var(--dim); } footer .n { display: inline-block; padding: 0 5px; margin: 0; } footer .cut { flex: 1; }
+  label { display: flex; align-items: center; gap: 6px; color: var(--text); white-space: nowrap; } input { width: 16px; height: 16px; margin: 0; } :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+</style>
+</head>
+<body>
+<main id="main"></main>
+<footer><span class="cut"><span class="n on">1</span> this channel is sent on · scale in dBFS · dashed: the source has no such channel</span><label><input type="checkbox" id="top"> Always on top</label></footer>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const put = (e, text) => { if (e.textContent !== text) { e.textContent = text; if (e.classList.contains('cut')) e.title = text; } };
+let S = null, L = {}, layout = '';
+const cells = {};
+const full = db => Math.min(100, Math.max(0, (db + 60) / 0.6));
+
+function build() {
+  $('main').replaceChildren();
+  for (const p of S.ports) {
+    const c = cells[p.key] = { bars: [], numbers: [] };
+    c.box = el('div', 'p'); c.box.dataset.key = p.key;
+    const h = el('div', 'h'); c.dir = el('em'); c.name = el('span', 'cut'); h.append(el('b', '', 'SDI ' + p.number), c.dir, c.name);
+    c.state = el('div', 's cut');
+    const m = el('div', 'm'), scale = el('div', 'scale');
+    for (const db of [0, -10, -20, -40, -60]) { const t = el('span', '', db ? '−' + -db : '0'); t.style.bottom = full(db) + '%'; scale.append(t); }
+    scale.style.gridArea = '1 / 1'; m.append(scale);
+    for (let n = 0; n < 16; n++) {
+      const column = 2 + n + Math.floor(n / 4), b = el('div', 'b'), t = el('div', 'n', n + 1); b.append(el('i'));
+      b.style.gridArea = `1 / ${column}`; t.style.gridArea = `2 / ${column}`; m.append(b, t); c.bars.push(b); c.numbers.push(t);
+    }
+    c.box.append(h, c.state, m); $('main').append(c.box);
+  }
+}
+// 1, 2, 5-8
+function list(numbers) {
+  const parts = [];
+  for (const n of numbers) { const last = parts[parts.length - 1]; if (last && last[1] === n - 1) last[1] = n; else parts.push([n, n]); }
+  return parts.map(([a, b]) => a === b ? a : b === a + 1 ? a + ', ' + b : a + '–' + b).join(', ');
+}
+function words(p, all) {
+  if (p.inUse) return '⊘ In use by another program';
+  if (p.fault && p.fault.level === 'error') return '⚠ ' + p.fault.word;
+  if (!p.active) return '■ Stopped';
+  if (!p.picture) return p.fault ? '⚠ ' + p.fault.word : '… Starting';
+  if (!all.length) return '✕ No audio';
+  const loud = all.map((db, n) => db > -60 ? n : -1).filter(n => n >= 0);
+  if (!loud.length) return '– Silent';
+  if (!p.passedOn.length) return '✕ Audio is off, sound on ch ' + list(loud.map(n => n + 1));
+  const sent = loud.filter(n => p.passedOn.includes(n));
+  if (!sent.length) return '⚠ Sound only on ch ' + list(loud.map(n => n + 1)) + ', not sent';
+  const top = Math.max(...sent.map(n => all[n]));
+  return top > -0.2 ? '⚠ Overload, 0 dB' : '♪ ' + top.toFixed(0).replace('-', '−') + ' dB';
+}
+function render() {
+  if (!S) return;
+  const key = JSON.stringify(S.ports.map(p => [p.key, p.number]));
+  if (key !== layout) { layout = key; build(); }
+  $('top').checked = S.metersOnTop;
+  for (const p of S.ports) {
+    const c = cells[p.key], all = L[p.key] || [], input = p.settings.direction === 'Input';
+    c.box.className = 'p' + (p.inUse ? ' taken off' : p.active ? '' : ' off');
+    put(c.dir, input ? 'IN' : 'OUT'); c.dir.className = input ? '' : 'out';
+    put(c.name, input ? p.settings.sender : p.settings.source);
+    put(c.state, words(p, all));
+    for (let n = 0; n < 16; n++) {
+      c.bars[n].classList.toggle('none', p.active && all.length > 0 && n >= all.length);
+      c.bars[n].firstChild.style.clipPath = `inset(${100 - (n < all.length ? full(all[n]) : 0)}% 0 0 0)`;
+      c.numbers[n].classList.toggle('on', p.passedOn.includes(n));
+    }
+  }
+}
+$('top').onchange = e => window.chrome.webview.postMessage({ cmd: 'onTop', value: e.target.checked });
+window.chrome.webview.addEventListener('message', e => { if (e.data.type === 'state') S = e.data; else if (e.data.type === 'levels') L = e.data.ports; render(); });
+window.chrome.webview.postMessage({ cmd: 'ready' });
+</script>
+</body>
+</html>
