@@ -1,6 +1,6 @@
 # FastVideo SDI-IO-OMT
 
-**[Download the Windows x64 installer · 2.2.0.0](https://github.com/peteraellig/fastvideo-SDI-IO-OMT/releases/download/v2.2.0.0/FastVideo-IO-SDI-OMT-Setup-2.2.0.0.exe)** · [Release notes](CHANGELOG.md) · [0BSD license](LICENSE)
+**[Download the Windows x64 installer · 2.2.0.0](https://github.com/peteraellig/fastvideo-SDI-IO-OMT/releases/download/v2.2.0.0/FastVideo-IO-SDI-OMT-Setup-2.2.0.0.exe)** · [macOS version](https://github.com/peteraellig/fastvideo-SDI-IO-OMT-macos) · [Release notes](CHANGELOG.md) · [0BSD license](LICENSE)
 
 Convert multiple channels between Blackmagic SDI, OMT and NDI. Each port keeps its own column, with outputs above inputs. Check the signal with live previews and audio meters, or open **LANshare** to watch feeds in a browser on your local network.
 
