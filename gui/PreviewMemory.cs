@@ -8,7 +8,7 @@ namespace SdiConverter;
 /// </summary>
 public sealed class PreviewMemory : IDisposable
 {
-    private const int Size = 128 * 1024, HeaderSize = 96;
+    private const int Size = 128 * 1024, HeaderSize = 96, DeviceSize = 80, Devices = Size - 9 * DeviceSize;
     private const uint Magic = 0x32565053;
 
     private readonly MemoryMappedFile file;
@@ -39,7 +39,7 @@ public sealed class PreviewMemory : IDisposable
         if (before == seen || (before & 1) != 0) return null;
         Thread.MemoryBarrier();
         var length = view.ReadInt32(12);
-        if (length is <= 0 or > Size - HeaderSize) return null;
+        if (length is <= 0 or > Devices - HeaderSize) return null;
         var data = new byte[length];
         view.ReadArray(HeaderSize, data, 0, length);
         Thread.MemoryBarrier();
@@ -53,6 +53,15 @@ public sealed class PreviewMemory : IDisposable
     {
         view.ReadArray(24, levels, 0, 16);
         return (Math.Clamp(view.ReadInt32(20), 0, 16), view.ReadInt32(16));
+    }
+
+    /// <summary>The audio devices of the matrix: 0 to 7 the sources in their order, 8 the target.</summary>
+    public DeviceReport ReadDevice(int index)
+    {
+        var at = Devices + index * DeviceSize;
+        var levels = new float[16];
+        view.ReadArray(at + 16, levels, 0, 16);
+        return new(view.ReadInt32(at), Math.Clamp(view.ReadInt32(at + 4), 0, 16), view.ReadInt32(at + 8), view.ReadInt32(at + 12), levels);
     }
 
     public void Dispose() { view.Dispose(); file.Dispose(); }

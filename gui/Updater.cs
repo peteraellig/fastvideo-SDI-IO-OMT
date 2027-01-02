@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace SdiConverter;
 
 /// <summary>
-/// fastvideo-update.exe (components/fastvideo_updater) looks for a newer version and asks in a window of its own. It reports "Update={json}" on
+/// fastvideo-update.exe (Z:\Projects\fastvideo_updater) looks for a newer version and asks in a window of its own. It reports "Update={json}" on
 /// stdout, "show" opens its window, and it ends with this program. Without the file there are simply no update notes.
 /// </summary>
 public sealed class Updater(Action<string, string> log, Action leave)
@@ -25,7 +25,7 @@ public sealed class Updater(Action<string, string> log, Action leave)
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
-        string[] arguments = ["-program", "io-sdi-omt", "-name", AppInfo.Name, "-version", AppInfo.Version, "-file", "https://fastvideo.ch/updates/io-sdi-omt-version.json",
+        string[] arguments = ["-program", "io-sdi-omt", "-name", AppInfo.Name, "-version", AppInfo.Version, "-file", "https://fastvideo.ch/updates/io-sdi-omt/windows/update.json",
             "-note", "All SDI ports and LANshare stop while the setup runs.", "-icon", Environment.ProcessPath ?? "", "-config", Path.Combine(ChannelConfiguration.Folder, "update.json")];
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
         var run = new Process { StartInfo = start };

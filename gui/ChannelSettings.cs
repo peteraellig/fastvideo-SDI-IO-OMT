@@ -41,11 +41,21 @@ public sealed record SdiDevice(int Index, string Key, string Name, bool Capture,
 public sealed class ChannelSettings
 {
     public static readonly string[] Outputs = ["OMT", "NDI", "OMT + NDI"];
-    public static readonly string[] Kinds = ["OMT", "NDI"];
+    /// <summary>SDI = an input of this computer goes straight to the output, through the standards converter. Its Source is the key of the port.</summary>
+    public static readonly string[] Kinds = ["OMT", "NDI", "SDI"];
+    public const string AsSource = "As the source";
+    /// <summary>Output formats by the names the driver gives them; a port that lacks the chosen one says so at the start.</summary>
+    public static readonly string[] OutputFormats = [AsSource, "625i50 PAL", "525i59.94 NTSC", "720p50", "720p59.94", "720p60", "1080i50", "1080i59.94", "1080i60",
+        "1080p23.98", "1080p24", "1080p25", "1080p29.97", "1080p30", "1080p50", "1080p59.94", "1080p60",
+        "2160p23.98", "2160p24", "2160p25", "2160p29.97", "2160p30", "2160p50", "2160p59.94", "2160p60"];
+    public static readonly string[] Motions = ["Smooth", "Fast"];
+    public static readonly string[] Fits = ["Bars", "Crop", "Stretch"];
     public static readonly string[] Qualities = ["High", "Normal", "Low"];
     public static readonly string[] Duplicates = ["Abort", "Add a number", "Retry until free", "Retry 10 minutes"];
     public static readonly string[] Audios = ["Group 1", "Group 2", "Group 3", "Group 4", "8 channels", "16 channels",
-        "Stereo 1&2", "Stereo 3&4", "Stereo 5&6", "Stereo 7&8", .. Enumerable.Range(1, 16).Select(n => $"Mono {n}"), "Off"];
+        "Stereo 1&2", "Stereo 3&4", "Stereo 5&6", "Stereo 7&8", .. Enumerable.Range(1, 16).Select(n => $"Mono {n}"), UseMatrix, "Off"];
+    /// <summary>Only for an output: the audio matrix decides.</summary>
+    public const string UseMatrix = "Matrix";
 
     public string Direction { get; set; } = "Input";
     public string Sender { get; set; } = "";
@@ -54,8 +64,15 @@ public sealed class ChannelSettings
     public string Source { get; set; } = "";
     public string Quality { get; set; } = "Normal";
     public string Audio { get; set; } = "Stereo 1&2";
+    public AudioMatrix Matrix { get; set; } = new();
+    /// <summary>The matrix decides which sound goes out. From SDI that is a choice of its own, so the choice for a network source stays.</summary>
+    [JsonIgnore] public bool Mixes => Direction == "Output" && (SourceKind == "SDI" ? !Matrix.Unchanged : Audio == UseMatrix);
     public string Duplicate { get; set; } = "Abort";
     public int Buffer { get; set; } = 3;
+    /// <summary>The standards converter: output format, how 50 becomes 60 and back (new pictures, or repeat and leave out), and 4:3 against 16:9.</summary>
+    public string OutputFormat { get; set; } = AsSource;
+    public string Motion { get; set; } = "Smooth";
+    public string Fit { get; set; } = "Bars";
     /// <summary>false = NDI audio unchanged in both directions (default); true = NDI reference level (x10 send, x0.1 receive).</summary>
     public bool NdiReferenceLevel { get; set; }
     public bool AutoRestart { get; set; } = true;
@@ -70,6 +87,8 @@ public sealed class ChannelSettings
     {
         get
         {
+            if (Mixes) return [.. Matrix.Map.Where(m => m[0] == 's').Select(m => int.Parse(m[1..]) - 1).Distinct().Order()];
+            if (Direction == "Output" && SourceKind == "SDI") return [.. Enumerable.Range(0, 16)]; // from SDI to SDI always all
             if (Audio == "Off") return [];
             var number = Audio[^1] - '1';
             var (first, count) = Audio switch
@@ -93,7 +112,12 @@ public sealed class ChannelSettings
         SourceKind = One(Kinds, SourceKind, "OMT");
         Quality = One(Qualities, Quality, "Normal");
         Audio = One(Audios, Audio, "Stereo 1&2");
+        if (Direction == "Input" && Audio == UseMatrix) Audio = "Stereo 1&2";
+        (Matrix ??= new()).Normalize();
         Duplicate = One(Duplicates, Duplicate, "Abort");
+        OutputFormat = One(OutputFormats, OutputFormat, AsSource);
+        Motion = One(Motions, Motion, "Smooth");
+        Fit = One(Fits, Fit, "Bars");
         Buffer = Math.Clamp(Buffer, 2, 8);
         Sender = (Sender ?? "").Trim();
         Source = (Source ?? "").Trim();
@@ -123,6 +147,8 @@ public sealed class ChannelConfiguration
 {
     public Dictionary<string, ChannelSettings> Channels { get; set; } = new();
     public MeterWindow Meters { get; set; } = new();
+    /// <summary>The place of the window with the audio matrix.</summary>
+    public MeterWindow MatrixWindow { get; set; } = new();
     public ShareWindow Share { get; set; } = new();
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SDI Converter 2");
     [JsonIgnore] public string StoragePath { get; set; } = Path.Combine(Folder, "channels.json");
@@ -141,6 +167,7 @@ public sealed class ChannelConfiguration
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { value = new(); }
         value.StoragePath = file;
         value.Meters ??= new();
+        value.MatrixWindow ??= new();
         value.Share ??= new();
         value.Channels = (value.Channels ?? new()).Where(c => c.Value is not null).ToDictionary(c => c.Key, c => c.Value);
         foreach (var channel in value.Channels.Values) channel.Normalize();

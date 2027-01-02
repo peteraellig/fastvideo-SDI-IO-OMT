@@ -10,6 +10,9 @@ BOOL WINAPI consoleHandler(DWORD event) {
     return FALSE;
 }
 
+// What else the GUI says while an engine runs: a new audio matrix.
+std::function<void(const std::string&)> onCommand;
+
 // The GUI sends "stop" on stdin; a console run stops with Ctrl+C.
 bool stopRequested() {
     HANDLE handle = GetStdHandle(STD_INPUT_HANDLE);
@@ -17,7 +20,7 @@ bool stopRequested() {
     DWORD available = 0;
     if (!PeekNamedPipe(handle, nullptr, 0, nullptr, &available, nullptr)) return true;
     if (!available) return false;
-    char buffer[256];
+    char buffer[4096];
     DWORD read = 0;
     if (!ReadFile(handle, buffer, (available < sizeof(buffer) ? available : static_cast<DWORD>(sizeof(buffer))), &read, nullptr)) return true;
     static std::string pending;
@@ -28,9 +31,16 @@ bool stopRequested() {
         if (command.starts_with("\xef\xbb\xbf")) command.erase(0, 3);
         if (!command.empty() && command.back() == '\r') command.pop_back();
         if (command == "stop") return true;
+        if (onCommand) onCommand(command);
     }
     return false;
 }
+
+// "audio TEXT" on stdin changes the matrix of the running engine.
+struct DeskCommands {
+    explicit DeskCommands(AudioDesk& desk) { onCommand = [&desk](const std::string& line) { if (line.starts_with("audio ")) desk.change(line.substr(6)); }; }
+    ~DeskCommands() { onCommand = nullptr; }
+};
 
 // What the SDK says about one display mode. Interlaced pictures are woven full-height frames at the FRAME rate
 // (1080i50 -> 25), exactly what OMT and NDI expect.
@@ -112,6 +122,7 @@ class Capture : public IDeckLinkInputCallback_v14_2_1 {
     VideoTiming videoTiming;
     Sink& sink;
     Preview& preview;
+    AudioDesk& desk;
     IDeckLinkInput_v14_2_1* input;
     const AudioRoute route;
     const int embedded; // channels taken from the card: all it has, so that the meters show also those that are not sent
@@ -135,8 +146,8 @@ public:
         return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     }
 
-    Capture(Sink& value, Preview& pictures, IDeckLinkInput_v14_2_1* source, const ModeInfo& initial, AudioRoute audioRoute, int cardChannels)
-        : sink(value), preview(pictures), input(source), route(audioRoute), embedded(cardChannels), mode(initial) {
+    Capture(Sink& value, Preview& pictures, AudioDesk& copies, IDeckLinkInput_v14_2_1* source, const ModeInfo& initial, AudioRoute audioRoute, int cardChannels)
+        : sink(value), preview(pictures), desk(copies), input(source), route(audioRoute), embedded(cardChannels), mode(initial) {
         // Started last, after every member exists.
         worker = std::thread([this] {
             try {
@@ -288,6 +299,7 @@ private:
         }
         const auto* arrived = static_cast<const int32_t*>(bytes);
         preview.sound(embedded, static_cast<int>(count), [&](int c, int i) { return arrived[static_cast<size_t>(i) * embedded + c] / 2147483648.0f; });
+        desk.hear(embedded, static_cast<int>(count), ticksNow(), [&](int c, int i) { return static_cast<float>(arrived[static_cast<size_t>(i) * embedded + c] / 2147483648.0); });
         if (!route.enabled) return;
         // A large driver packet is trimmed from the front: keep the freshest 120 ms with their original time.
         int skipped = count > 5760 ? static_cast<int>(count) - 5760 : 0;
@@ -403,7 +415,7 @@ std::string freeOmtName(const std::string& wanted, const std::string& policy) {
 }
 
 void runCapture(int index, const std::string& name, int seconds, const std::string& qualityName, const std::string& outputs,
-                const std::string& audioText, const std::string& duplicate, const std::string& expectedKey, const std::string& ndiLevel) {
+                const std::string& audioText, const std::string& duplicate, const std::string& expectedKey, const std::string& ndiLevel, const std::string& matrix) {
     const AudioRoute audioRoute = parseAudioRoute(audioText);
     const float ndiGain = ndi::parseAudioLevel(ndiLevel);
     auto quality = parseQuality(qualityName);
@@ -432,8 +444,10 @@ void runCapture(int index, const std::string& name, int seconds, const std::stri
     if (outputs == "omt" || outputs == "omt+ndi") sinks.add(std::make_unique<OmtSink>(streamName, quality));
     if (outputs == "ndi" || outputs == "omt+ndi") sinks.add(std::make_unique<NdiSink>(streamName, ndiGain));
     Preview preview;
+    AudioDesk desk(matrix, preview); // here only for the copy to a Windows audio device
+    DeskCommands commands(desk);
     CComPtr<Capture> callback;
-    callback.Attach(new Capture(sinks, preview, input, initial, audioRoute, cardChannels));
+    callback.Attach(new Capture(sinks, preview, desk, input, initial, audioRoute, cardChannels));
     struct Stop {
         IDeckLinkInput_v14_2_1* input;
         ~Stop() { input->StopStreams(); input->SetCallback(nullptr); input->DisableAudioInput(); input->DisableVideoInput(); }
@@ -475,43 +489,6 @@ void runCapture(int index, const std::string& name, int seconds, const std::stri
     if (callback->failed) throw std::runtime_error(callback->failureMessage());
 }
 
-// Per channel, for the probes: level, and how far the samples are from a pure 1 kHz tone (the --test-source sound). A lost, doubled
-// or swapped sample shows as a large toneError; an untouched tone stays near 0.
-struct ToneMeter {
-    struct Channel { double squares = 0, error = 0; float last = 0, beforeLast = 0; int seen = 0; };
-    std::vector<Channel> channels;
-    int64_t count = 0;
-    void add(const float* data, int channelCount, int samples, int planeStride) {
-        if (static_cast<int>(channels.size()) != channelCount) { channels.assign(channelCount, {}); count = 0; }
-        static const double turn = 2.0 * std::cos(2.0 * 3.14159265358979 * 1000.0 / 48000.0);
-        for (int c = 0; c < channelCount; ++c) {
-            auto& state = channels[c];
-            const float* plane = data + static_cast<size_t>(c) * planeStride;
-            for (int i = 0; i < samples; ++i) {
-                const float x = plane[i];
-                state.squares += static_cast<double>(x) * x;
-                if (state.seen >= 2) state.error = std::max(state.error, std::fabs(x + state.beforeLast - turn * state.last));
-                else ++state.seen;
-                state.beforeLast = state.last;
-                state.last = x;
-            }
-        }
-        count += samples;
-    }
-    // The JSON fields of the last second, then starts a new one.
-    std::string report() {
-        std::ostringstream levels, errors;
-        for (size_t c = 0; c < channels.size(); ++c) {
-            levels << (c ? "," : "") << (count ? std::sqrt(channels[c].squares / count) : 0.0);
-            errors << (c ? "," : "") << channels[c].error;
-            channels[c].squares = channels[c].error = 0;
-        }
-        const auto text = ",\"audioChannels\":" + std::to_string(channels.size()) + ",\"levels\":[" + levels.str() + "],\"toneError\":[" + errors.str() + "]";
-        count = 0;
-        return text;
-    }
-};
-
 // Receives from an OMT sender and prints the format of what arrives, once per second. barEven/barOdd are the x position of the
 // first bright pixel on lines 100/101 (the --test-source bar), audioRms the level of the left channel.
 void probeOmt(const std::string& address, int seconds) {
@@ -525,6 +502,8 @@ void probeOmt(const std::string& address, int seconds) {
     double squares = 0;
     int64_t sampleCount = 0;
     ToneMeter meter;
+    int64_t whiteAt = -1, toneAt = -1, quietUntil = 0; // --test-source with SDI_TEST_FLASH: when the last flash and its tone began
+    bool white = false;
     OMTMediaFrame format{};
     auto bar = [](const OMTMediaFrame& f, int row) {
         if (row >= f.Height) return -1;
@@ -537,10 +516,21 @@ void probeOmt(const std::string& address, int seconds) {
         if (frame && frame->Type == OMTFrameType_Video) {
             ++video;
             format = *frame;
-            if (frame->Data && frame->Codec == OMTCodec_UYVY) { barEven = bar(*frame, 100); barOdd = bar(*frame, 101); }
+            if (frame->Data && frame->Codec == OMTCodec_UYVY) {
+                barEven = bar(*frame, 100); barOdd = bar(*frame, 101);
+                const bool now = static_cast<const unsigned char*>(frame->Data)[static_cast<size_t>(frame->Height / 2) * frame->Stride + frame->Width / 2 * 2 + 1] > 125;
+                if (now && !white) whiteAt = frame->Timestamp;
+                white = now;
+            }
         } else if (frame && frame->Type == OMTFrameType_Audio && frame->Data) {
             ++audio;
             const auto* left = static_cast<const float*>(frame->Data);
+            for (int i = 0; i < frame->SamplesPerChannel; ++i) {
+                const int64_t at = frame->Timestamp + i * 10000000LL / 48000;
+                if (std::fabs(left[i]) < 0.005f) continue;
+                if (at > quietUntil) toneAt = at;
+                quietUntil = at + 3000000;
+            }
             for (int i = 0; i < frame->SamplesPerChannel; ++i) squares += static_cast<double>(left[i]) * left[i];
             sampleCount += frame->SamplesPerChannel;
             meter.add(left, frame->Channels, frame->SamplesPerChannel, frame->SamplesPerChannel);
@@ -551,6 +541,7 @@ void probeOmt(const std::string& address, int seconds) {
                       << ",\"frameRateN\":" << format.FrameRateN << ",\"frameRateD\":" << format.FrameRateD
                       << ",\"interlaced\":" << ((format.Flags & OMTVideoFlags_Interlaced) ? "true" : "false")
                       << ",\"barEven\":" << barEven << ",\"barOdd\":" << barOdd
+                      << ",\"soundAfterPictureMs\":" << (whiteAt >= 0 && toneAt >= 0 ? (toneAt - whiteAt) / 10000.0 : 0)
                       << ",\"audioRms\":" << (sampleCount ? std::sqrt(squares / sampleCount) : 0.0) << meter.report() << "}\n";
             video = audio = 0;
             squares = 0;

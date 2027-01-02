@@ -3,8 +3,19 @@
 #include <atlbase.h>
 #include <timeapi.h>
 #include <wincodec.h>
+#include <d3d11.h>
+#include <d3dcompiler.h>
+#include <dxgi1_6.h>
+#include <initguid.h> // makes the property keys below real
+#include <mmdeviceapi.h>
+#include <audioclient.h>
+#include <functiondiscoverykeys_devpkey.h>
+#include <avrt.h>
 #pragma warning(disable:4192) // The Windows RECT definition is intentionally reused.
 #include "decklink_import.h"
+#ifdef SDI_SIMULATED // a test build, never shipped
+#include "../tests/simulated_card.h"
+#endif
 #include "libomt.h"
 #include "media_buffer.h"
 #include "low_latency_queue.h"
@@ -15,11 +26,14 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
+#include <functional>
 #include <limits>
+#include <map>
 #include <mutex>
 #include <thread>
 #include <iostream>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -77,7 +91,11 @@ const char* fieldName(int dominance) {
 
 std::vector<CComPtr<IDeckLink>> devices() {
     CComPtr<IDeckLinkIterator> iterator;
+#ifdef SDI_SIMULATED
+    iterator.Attach(new simulated::Iterator);
+#else
     check(iterator.CoCreateInstance(__uuidof(CDeckLinkIterator)), "DeckLink enumeration (is Desktop Video installed?)");
+#endif
     std::vector<CComPtr<IDeckLink>> result;
     for (;;) {
         CComPtr<IDeckLink> device;
@@ -275,8 +293,10 @@ void listModes(int index) {
 #include "ndi_runtime.h"
 #include "sinks.h"
 #include "preview.h"
+#include "audio_desk.h"
 #include "capture.h"
 #include "ndi_probe.h"
+#include "convert.h"
 #include "playout.h"
 
 // A converter runs without a window of its own: Windows would move it to the efficiency cores and ignore its exact timer
@@ -313,18 +333,21 @@ int wmain(int argc, wchar_t** wide) {
         const std::string command = argc > 1 ? argv[1] : "";
         if (argc == 2 && command == "--list") listDevices();
         else if (argc == 3 && command == "--modes") listModes(std::stoi(argv[2]));
-        else if (argc >= 3 && command == "--capture") // INDEX [NAME] [SECONDS] [QUALITY] [omt|ndi|omt+ndi] [AUDIO] [DUPLICATE] [KEY] [unity|ndi]
+        else if (argc >= 3 && command == "--capture") // INDEX [NAME] [SECONDS] [QUALITY] [omt|ndi|omt+ndi] [AUDIO] [DUPLICATE] [KEY] [unity|ndi] [MATRIX, see audio_desk.h]
             runCapture(std::stoi(argv[2]), argc >= 4 ? argv[3] : "SDI Converter", argc >= 5 ? std::stoi(argv[4]) : 0, argc >= 6 ? argv[5] : "Normal", argc >= 7 ? argv[6] : "omt",
-                       argc >= 8 ? argv[7] : "Stereo 1&2", argc >= 9 ? argv[8] : "abort", argc >= 10 ? argv[9] : "", argc >= 11 ? argv[10] : "unity");
-        else if (argc >= 4 && command == "--play") // INDEX ADDRESS [SECONDS] [BUFFER] [omt|ndi] [AUDIO] [KEY] [unity|ndi]
+                       argc >= 8 ? argv[7] : "Stereo 1&2", argc >= 9 ? argv[8] : "abort", argc >= 10 ? argv[9] : "", argc >= 11 ? argv[10] : "unity", argc >= 12 ? argv[11] : "");
+        else if (argc >= 4 && command == "--play") // INDEX ADDRESS|INPUT_KEY [SECONDS] [BUFFER] [omt|ndi|sdi] [AUDIO] [KEY] [unity|ndi] [FORMAT|source] [smooth|fast] [bars|crop|stretch] [MATRIX]
             runPlay(std::stoi(argv[2]), argv[3], argc >= 5 ? std::stoi(argv[4]) : 0, argc >= 6 ? std::stoi(argv[5]) : 3,
-                    argc >= 7 && std::string(argv[6]) == "ndi", argc >= 8 ? argv[7] : "Stereo 1&2", argc >= 9 ? argv[8] : "", argc >= 10 ? argv[9] : "unity");
+                    argc >= 7 ? argv[6] : "omt", argc >= 8 ? argv[7] : "Stereo 1&2", argc >= 9 ? argv[8] : "", argc >= 10 ? argv[9] : "unity",
+                    Conversion{argc >= 11 && std::string(argv[10]) != "source" ? argv[10] : "", argc < 12 || std::string(argv[11]) != "fast", parseFit(argc >= 13 ? argv[12] : "bars")}, argc >= 14 ? argv[13] : "");
         else if (argc == 2 && command == "--ndi-sources") listNdiSources();
         else if (argc >= 8 && command == "--test-source") // NAME WIDTH HEIGHT RATE_N RATE_D progressive|interlaced [SECONDS] [omt|ndi] [CHANNELS]
             runTestSource(argv[2], std::stoi(argv[3]), std::stoi(argv[4]), std::stoi(argv[5]), std::stoi(argv[6]),
                           std::string(argv[7]) == "interlaced", argc >= 9 ? std::stoi(argv[8]) : 0, argc >= 10 && std::string(argv[9]) == "ndi",
                           argc >= 11 ? std::stoi(argv[10]) : 2);
+        else if (argc == 2 && command == "--audio-devices") listAudioDevices();
         else if (argc == 2 && command == "--sources") listSources();
+        else if (argc == 2 && command == "--watch-sources") watchSources();
         else if (argc >= 3 && command == "--ndi-probe") // NAME_PART [SECONDS]
             probeNdi(argv[2], argc >= 4 ? std::stoi(argv[3]) : 0);
         else if (argc >= 3 && command == "--probe") // ADDRESS [SECONDS]

@@ -63,6 +63,9 @@ function list(numbers) {
   for (const n of numbers) { const last = parts[parts.length - 1]; if (last && last[1] === n - 1) last[1] = n; else parts.push([n, n]); }
   return parts.map(([a, b]) => a === b ? a : b === a + 1 ? a + ', ' + b : a + '–' + b).join(', ');
 }
+// The output that plays this port directly: its engine measures what arrives here.
+const playedBy = p => p.inUse && S.ports.find(q => q.active && q.settings.direction === 'Output' && q.settings.sourceKind === 'SDI' && q.settings.source === p.key);
+const number = key => { const q = S.ports.find(x => x.key === key); return q ? 'SDI ' + q.number : 'SDI'; };
 function words(p, all) {
   if (p.inUse) return '⊘ In use by another program';
   if (p.fault && p.fault.level === 'error') return '⚠ ' + p.fault.word;
@@ -75,7 +78,7 @@ function words(p, all) {
   const sent = loud.filter(n => p.passedOn.includes(n));
   if (!sent.length) return '⚠ Sound only on ch ' + list(loud.map(n => n + 1)) + ', not sent';
   const top = Math.max(...sent.map(n => all[n]));
-  return top > -0.2 ? '⚠ Overload, 0 dB' : '♪ ' + top.toFixed(0).replace('-', '−') + ' dB';
+  return top > -0.2 ? '⚠ Overload, 0 dB' : '♪ ' + top.toFixed(0).replace('-', '−') + ' dB' + (p.passedOn.length === 16 || p.settings.sourceKind === 'SDI' && p.settings.direction === 'Output' ? ' · sound on ch ' + list(loud.map(n => n + 1)) : '');
 }
 function render() {
   if (!S) return;
@@ -83,15 +86,15 @@ function render() {
   if (key !== layout) { layout = key; build(); }
   $('top').checked = S.metersOnTop;
   for (const p of S.ports) {
-    const c = cells[p.key], all = L[p.key] || [], input = p.settings.direction === 'Input';
-    c.box.className = 'p' + (p.inUse ? ' taken off' : p.active ? '' : ' off');
+    const c = cells[p.key], to = playedBy(p), from = to || p, all = L[from.key] || [], input = p.settings.direction === 'Input';
+    c.box.className = 'p' + (to ? '' : p.inUse ? ' taken off' : p.active ? '' : ' off');
     put(c.dir, input ? 'IN' : 'OUT'); c.dir.className = input ? '' : 'out';
-    put(c.name, input ? p.settings.sender : p.settings.source);
-    put(c.state, words(p, all));
+    put(c.name, to ? 'input for SDI ' + to.number : input ? p.settings.sender : p.settings.sourceKind === 'SDI' && p.settings.source ? 'from ' + number(p.settings.source) + (p.settings.matrix.unchanged ? ', all channels' : ', matrix') : p.settings.source);
+    put(c.state, words(from, all));
     for (let n = 0; n < 16; n++) {
-      c.bars[n].classList.toggle('none', p.active && all.length > 0 && n >= all.length);
+      c.bars[n].classList.toggle('none', from.active && all.length > 0 && n >= all.length);
       c.bars[n].firstChild.style.clipPath = `inset(${100 - (n < all.length ? full(all[n]) : 0)}% 0 0 0)`;
-      c.numbers[n].classList.toggle('on', p.passedOn.includes(n));
+      c.numbers[n].classList.toggle('on', from.passedOn.includes(n));
     }
   }
 }

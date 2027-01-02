@@ -14,6 +14,10 @@ public sealed class Converter(ChannelConfiguration configuration)
 
     public List<Channel> Channels { get; } = [];
     public MeterWindow Meters => configuration.Meters;
+    public MeterWindow MatrixWindow => configuration.MatrixWindow;
+    /// <summary>The audio devices of Windows; looked up while the window with the matrix is open.</summary>
+    public List<AudioDevice> AudioDevices { get; private set; } = [];
+    private bool findingAudio;
     public ShareWindow ShareWindow => configuration.Share;
     private LanShare? share;
     public LanShare Share => share ??= new LanShare(configuration.Share, Save, (level, text) => Write("share", 0, level, text));
@@ -72,6 +76,7 @@ public sealed class Converter(ChannelConfiguration configuration)
             throw new InvalidOperationException("The driver returned ambiguous port identities. Check the card configuration.");
         // Ports that are still there keep their channel (also a running one); a port that has gone stays visible while it is active.
         var suggestedOutput = devices.LastOrDefault(d => d.Playback && d.Busy == 0);
+        var added = false;
         foreach (var device in devices)
         {
             if (Channels.Find(c => c.Key == device.Key) is { } known) { known.Update(device); continue; }
@@ -80,10 +85,13 @@ public sealed class Converter(ChannelConfiguration configuration)
                 Direction = !device.Capture || device == suggestedOutput && devices.Count > 1 ? "Output" : "Input",
                 Sender = $"SDI {device.Index + 1}"
             };
-            var channel = new Channel(device, settings) { StartCheck = NameConflict };
-            channel.SettingsChanged += Save;
+            var channel = new Channel(device, settings) { StartCheck = CheckStart, HeldBy = HeldBy, PortName = PortName, MatrixOf = key => Channels.Find(c => c.Key == key)?.Settings.Matrix };
+            channel.SettingsChanged += () => { TakeSource(channel); foreach (var each in Channels) each.UpdateAudio(); Save(); };
+            channel.BecameOutput += () => LetGo(channel);
+            channel.HoldingChanged += () => { foreach (var other in Channels) if (other != channel) other.Recheck(); };
             channel.Logged += (level, text) => Write(channel, level, text);
             Channels.Add(channel);
+            added = true;
         }
         foreach (var channel in Channels.Where(c => devices.All(d => d.Key != c.Key)).ToList())
         {
@@ -91,41 +99,132 @@ public sealed class Converter(ChannelConfiguration configuration)
             else Channels.Remove(channel);
         }
         Channels.Sort((a, b) => a.Device.Index.CompareTo(b.Device.Index));
+        if (added) foreach (var channel in Channels.ToArray()) TakeSource(channel);
+    }
+
+    private static string Label(Channel c) => $"SDI {c.Device.Index + 1}";
+    private string PortName(string key) => Channels.Find(c => c.Key == key) is { } port ? Label(port) : "a port that is not there";
+    private string? HeldBy(Channel port) => Channels.Find(c => c != port && c.Active && c.FromSdi && c.Settings.Source == port.Key) is { } output ? Label(output) : null;
+
+    // A port that an output has as its SDI source is an input, whatever it was before. A running one stays as it is until it has been stopped.
+    private void TakeSource(Channel output)
+    {
+        if (!output.FromSdi || Channels.Find(c => c.Key == output.Settings.Source) is not { IsInput: false, Active: false } source || source == output) return;
+        if (source.Set("direction", JsonSerializer.SerializeToElement("Input")) is null) Write(source, "info", $"Is an input now: {Label(output)} has it as its source");
+    }
+    // The other way round: an input that is made an output is no longer a source.
+    private void LetGo(Channel port)
+    {
+        foreach (var output in Channels.Where(c => c != port && !c.Active && c.FromSdi && c.Settings.Source == port.Key).ToArray())
+        {
+            output.Set("source", JsonSerializer.SerializeToElement(""));
+            Write(output, "info", $"Has no source now: {Label(port)} is an output");
+        }
+    }
+    private Refusal? CheckStart(Channel starting)
+    {
+        var refusal = Conflict(starting);
+        if (refusal is null) TakeSource(starting); // it was running as an output when it was chosen
+        return refusal;
+    }
+
+    // An SDI input can be opened once: either it sends to the network or one output plays it directly.
+    private Refusal? Conflict(Channel starting)
+    {
+        if (HeldBy(starting) is { } output) return new($"stop {output} first", $"{output} plays this port directly. Stop it first.");
+        if (!starting.FromSdi) return NameConflict(starting);
+        if (starting.Settings.Source == starting.Key) return new("choose another input", "A port cannot be its own source.");
+        if (Channels.Find(c => c.Key == starting.Settings.Source) is not { } source) return new("choose another input", "The SDI input chosen as the source is not there.");
+        if (source.Active) return new($"stop {Label(source)} first", $"{Label(source)} is running as {(source.IsInput ? "an input to the network" : "an output")}. Stop it first.");
+        return Channels.Find(c => c != starting && c.Active && c.FromSdi && c.Settings.Source == source.Key) is { } other ? new($"stop {Label(other)} first", $"{Label(other)} already plays {Label(source)}.") : null;
     }
 
     // The engine finds names of other programs on the network; two own ports starting together would not see each other yet.
-    private string? NameConflict(Channel starting) => !starting.IsInput ? null
+    private Refusal? NameConflict(Channel starting) => !starting.IsInput ? null
         : Channels.Find(c => c != starting && c.Active && c.IsInput && string.Equals(c.Settings.Sender, starting.Settings.Sender, StringComparison.OrdinalIgnoreCase)) is { } other
-            ? $"{other.Device.Name} already sends under this name." : null;
+            ? new("choose another name", $"{other.Device.Name} already sends under this name.") : null;
 
+    /// <summary>
+    /// Starts the search again and waits for its first result. The search process then goes on: sources that appear or go later change the list by themselves.
+    /// </summary>
     public async Task FindSourcesAsync()
     {
         if (Searching || closing) return;
         Searching = true;
-        try { await Task.WhenAll(Find("OMT", "--sources"), Find("NDI", "--ndi-sources")); }
+        StopFinder();
+        var settled = new TaskCompletionSource<string>();
+        try
+        {
+            StartFinder(settled);
+            var problem = await settled.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            SourceErrors["OMT"] = problem;
+            if (problem.Length > 0) Write(null, "warning", "Source search: " + problem);
+            if (SourceErrors["NDI"].Length > 0) Write(null, "warning", "NDI search: " + SourceErrors["NDI"]);
+        }
+        catch (Exception ex) { SourceErrors["OMT"] = ex.Message; Write(null, "warning", "Source search: " + ex.Message); }
         finally { Searching = false; Searched = true; }
         Write(null, "info", $"Sources found: {Sources["OMT"].Count} OMT, {Sources["NDI"].Count} NDI");
+    }
 
-        async Task Find(string kind, string command)
+    private EngineProcess? finder;
+
+    private void StartFinder(TaskCompletionSource<string>? settled)
+    {
+        var context = SynchronizationContext.Current!;
+        var run = new EngineProcess("--watch-sources");
+        var message = "";
+        run.Line += line => context.Post(_ =>
         {
-            try
-            {
-                using var doc = JsonDocument.Parse(await EngineProcess.QueryAsync(command));
-                Sources[kind] = doc.RootElement.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0)
+            if (finder != run) return;
+            if (!line.StartsWith("Sources=", StringComparison.Ordinal)) { message = line; return; }
+            using var document = JsonDocument.Parse(line[8..]);
+            var state = document.RootElement;
+            var done = state.GetProperty("settled").GetBoolean();
+            // The first search fills the list as it finds; a repeated one leaves the old list until it is complete.
+            if (!done && (Searched || !Searching)) return;
+            foreach (var kind in new[] { "OMT", "NDI" })
+                Sources[kind] = state.GetProperty(kind).EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0)
                     .Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
-                SourceErrors[kind] = "";
-            }
-            catch (Exception ex) { Sources[kind] = []; SourceErrors[kind] = ex.Message; Write(null, "warning", $"{kind} search: {ex.Message}"); }
-        }
+            SourceErrors["NDI"] = state.GetProperty("ndiError").GetString() ?? "";
+            if (done) settled?.TrySetResult("");
+        }, null);
+        run.Exited += code => context.Post(_ =>
+        {
+            run.Dispose();
+            if (finder != run) return;
+            finder = null; // TickAsync starts it again
+            settled?.TrySetResult(message.Length > 0 ? message : $"ended by itself (exit code {code})");
+        }, null);
+        finder = run;
+        try { run.Start(); }
+        catch { finder = null; run.Dispose(); throw; }
+    }
+
+    private void StopFinder()
+    {
+        var run = finder;
+        finder = null;
+        run?.RequestStop(); // it also ends when this program is gone
+    }
+
+    public async Task FindAudioAsync()
+    {
+        if (findingAudio || closing) return;
+        findingAudio = true;
+        try { AudioDevices = await AudioDevice.DiscoverAsync(); }
+        catch (Exception ex) { Say("Audio devices: " + ex.Message); }
+        finally { findingAudio = false; }
     }
 
     public async Task StartAllAsync()
     {
-        static bool Ready(Channel c) => (c.IsInput ? c.Settings.Sender : c.Settings.Source).Length > 0;
+        // An input that an output is to play directly is left to that output.
+        bool Given(Channel c) => Channels.Any(o => o != c && o.FromSdi && !o.Missing && !o.InUse && o.Settings.Source == c.Key);
+        bool Ready(Channel c) => (c.IsInput ? c.Settings.Sender : c.Settings.Source).Length > 0 && !Given(c);
         static string Names(IEnumerable<Channel> channels) => string.Join(", ", channels.Select(c => $"SDI {c.Device.Index + 1}"));
         await StartAsync(Ready);
-        var open = Names(Channels.Where(c => !c.Active && !c.Missing && !c.InUse && !Ready(c)));
-        var inUse = Names(Channels.Where(c => c.InUse));
+        var open = Names(Channels.Where(c => !c.Active && !c.Missing && !c.InUse && !Ready(c) && !Given(c)));
+        var inUse = Names(Channels.Where(c => c.InUse && c.Holder is null));
         string[] notes = [open.Length > 0 ? "No source or name yet: " + open : "", inUse.Length > 0 ? "In use by another program: " + inUse : ""];
         if (open.Length + inUse.Length > 0) Say(string.Join(" · ", notes.Where(n => n.Length > 0)));
     }
@@ -166,6 +265,7 @@ public sealed class Converter(ChannelConfiguration configuration)
         while (batch || refreshing) await Task.Delay(25);
         await StopAllAsync();
         if (Channels.Any(c => c.Active)) { closing = false; return false; }
+        StopFinder();
         await Share.StopAsync(remember: false);
         Save();
         return true;
@@ -177,6 +277,8 @@ public sealed class Converter(ChannelConfiguration configuration)
         Load = load.Read(null);
         highLoad = load.LastCpuPercent >= 85 ? highLoad + 1 : 0;
         foreach (var channel in Channels) channel.Tick();
+        if (finder is null && Searched && !Searching && !closing && ticks % 10 == 9)
+            try { StartFinder(null); } catch (Exception) { } // the list stays as it was; the next try follows
         if (++ticks % 3 != 0 || polling || Busy || !Scanned || Channels.Any(c => c.Transitioning)) return;
         polling = true;
         try

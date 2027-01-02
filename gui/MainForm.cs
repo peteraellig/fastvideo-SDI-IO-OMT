@@ -19,6 +19,8 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 200 }, levelTimer = new() { Interval = 50 };
     private CoreWebView2Environment? environment;
     private MeterForm? meters;
+    private MatrixForm? matrix;
+    private long audioAt;
     private ShareForm? share;
     private string sentState = "", sentLevels = "";
     private int sentLog = -1;
@@ -29,6 +31,7 @@ public sealed class MainForm : Form
     public CoreWebView2? Page => web.CoreWebView2;
     public bool PageReady => ready;
     public MeterForm? Meters => meters;
+    public MatrixForm? Matrix => matrix;
     public ShareForm? Share => share;
 
     public MainForm(Converter converter)
@@ -126,6 +129,25 @@ public sealed class MainForm : Form
         converter.Save();
     }
 
+    private async Task OpenMatrixAsync(string port)
+    {
+        if (matrix is not null) { matrix.ShowPort(port); matrix.Activate(); return; }
+        if (environment is null) return;
+        var form = matrix = new MatrixForm(converter.MatrixWindow, port, (key, field, value) =>
+        {
+            if (field is not ("matrix" or "audio")) return;
+            if (converter.Channels.Find(c => c.Key == key)?.Set(field, value) is { } refused) { converter.Say(refused); matrix?.Resend(); }
+            Push();
+        });
+        form.FormClosed += (_, _) => { matrix = null; if (!closing) converter.Save(); };
+        audioAt = Environment.TickCount64;
+        var devices = converter.FindAudioAsync();
+        form.Show(this);
+        try { await form.LoadAsync(environment); }
+        catch (Exception ex) { if (!form.IsDisposed) form.Close(); converter.Say("Audio matrix: " + ex.Message); }
+        await devices;
+    }
+
     private async Task OpenShareAsync()
     {
         if (share is not null || environment is null) return;
@@ -143,13 +165,15 @@ public sealed class MainForm : Form
     {
         if (!Visibly) sentLevels = "";
         if (!Visibly && meters is null) return;
-        var levels = JsonSerializer.Serialize(new
-        {
-            type = "levels",
-            ports = converter.Channels.ToDictionary(c => c.Key, c =>
-                Enumerable.Range(0, c.ReadLevels()).Select(i => Math.Round(Math.Max(-90, 20 * Math.Log10(Math.Max(c.Levels[i], 1e-5f))), 1)).ToArray())
-        });
+        static double[] Decibels(float[] peaks, int count) => [.. peaks.Take(count).Select(peak => Math.Round(Math.Max(-90, 20 * Math.Log10(Math.Max(peak, 1e-5f))), 1))];
+        var ports = converter.Channels.ToDictionary(c => c.Key, c => Decibels(c.Levels, c.ReadLevels()));
+        var levels = JsonSerializer.Serialize(new { type = "levels", ports });
         meters?.ShowLevels(levels);
+        matrix?.ShowLevels(JsonSerializer.Serialize(new
+        {
+            type = "levels", ports,
+            devices = converter.Channels.ToDictionary(c => c.Key, c => c.ReadDevices().Select(d => new { state = d.State, channels = d.Channels, delayMs = d.DelayMs, levels = Decibels(d.Levels, d.Channels) }))
+        }));
         if (!ready || !Visibly || levels == sentLevels) return;
         sentLevels = levels;
         Page?.PostWebMessageAsJson(levels);
@@ -158,6 +182,7 @@ public sealed class MainForm : Form
     private void OnTimer()
     {
         if (Environment.TickCount64 - lastSecond >= 1000) { lastSecond = Environment.TickCount64; _ = converter.TickAsync(); }
+        if (matrix is not null && Environment.TickCount64 - audioAt > 4000) { audioAt = Environment.TickCount64; _ = converter.FindAudioAsync(); }
         Push();
     }
 
@@ -165,6 +190,7 @@ public sealed class MainForm : Form
     {
         var state = JsonSerializer.Serialize(Snapshot(), JsonOptions);
         meters?.ShowState(state);
+        matrix?.ShowState(state);
         share?.ShowState(state);
         if (!ready || Page is null) return;
         if (state != sentState) { sentState = state; Page.PostWebMessageAsJson(state); }
@@ -197,8 +223,11 @@ public sealed class MainForm : Form
         searched = converter.Searched,
         sources = converter.Sources,
         sourceErrors = converter.SourceErrors,
+        formats = ChannelSettings.OutputFormats,
         meters = meters is not null,
         metersOnTop = converter.Meters.OnTop,
+        matrixOpen = matrix is not null,
+        audioDevices = converter.AudioDevices,
         update = updater.Version,
         shareOpen = share is not null,
         share = new
@@ -213,7 +242,7 @@ public sealed class MainForm : Form
             subDevice = c.Device.SubDevice, subDevices = c.Device.SubDevices, duplex = c.Device.Duplex,
             inputs = c.Device.Inputs, outputs = c.Device.Outputs, capture = c.Device.Capture, playback = c.Device.Playback,
             inUse = c.InUse, passedOn = c.Settings.PassedOn, missing = c.Missing, active = c.Active, phase = c.Phase, status = c.Status, fault = c.Fault, format = c.Format,
-            sendingAs = c.SendingAs, receivers = c.Receivers, picture = c.Picture, figures = c.Figures,
+            incoming = c.Incoming, sendingAs = c.SendingAs, receivers = c.Receivers, picture = c.Picture, figures = c.Figures,
             cpu = Math.Round(c.CpuPercent, 1), ramMb = c.RamBytes / 1048576, settings = c.Settings
         })
     };
@@ -231,6 +260,7 @@ public sealed class MainForm : Form
             {
                 case "ready": ready = true; sentState = sentLevels = ""; sentLog = -1; break;
                 case "meters": if (meters is null) await OpenMetersAsync(); else meters.Close(); break;
+                case "matrix": if (matrix is null || channel is not null) await OpenMatrixAsync(channel?.Key ?? ""); else matrix.Close(); break;
                 case "share": if (share is null) await OpenShareAsync(); else share.Close(); break;
                 case "update": updater.Show(); break;
                 case "clearLog": converter.ClearLog(); break;

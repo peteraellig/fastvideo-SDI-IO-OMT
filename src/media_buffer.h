@@ -66,7 +66,7 @@ public:
         }
         if(picture.timestamp==previous)return;
         previous=picture.timestamp;
-        if(video.size()>=12){video.pop_front();++discarded;}
+        if(video.size()>=16){video.pop_front();++discarded;}
         video.push_back(std::move(picture));
     }
     void push(Sound sound) {
@@ -94,6 +94,18 @@ public:
             if(found)++discarded;
             selected=std::move(video.front());video.pop_front();found=true;
         }return found;
+    }
+    // The oldest picture that waits, whatever its time.
+    bool next(VideoPicture& selected) {
+        std::lock_guard lock(mutex);
+        if(video.empty())return false;
+        selected=std::move(video.front());video.pop_front();return true;
+    }
+    // Source time (100 ns) up to which sound has arrived; -1 = none.
+    int64_t soundEnd() {
+        std::lock_guard lock(mutex);
+        if(audio.empty()||!haveBase)return -1;
+        return audioBase+static_cast<int64_t>((audio.back().start+audio.back().samples)*10000000.0/48000.0);
     }
     // `count` samples of `channels` channels for the SDI output, read from source time origin + offsetTicks onward with `ratio` source samples
     // per output sample. OMT is planar float; DeckLink expects interleaved signed PCM32 at 48 kHz. Missing source = silence.

@@ -18,6 +18,9 @@ struct PreviewHeader {
 static_assert(sizeof(PreviewHeader) == 96);
 constexpr uint32_t previewMagic = 0x32565053; // "SPV2"
 constexpr size_t previewBytes = 128 * 1024;
+// The audio devices of the matrix (audio_desk.h), at the very end of the block: eight sources, then the target.
+struct PreviewDevice { volatile LONG state, channels, ppm, delayMs; float levels[16]; }; // state: DeviceState
+constexpr size_t previewDevices = previewBytes - 9 * sizeof(PreviewDevice);
 
 class Preview {
     HANDLE mapping = nullptr;
@@ -103,6 +106,13 @@ public:
         InterlockedIncrement(&header->soundBlocks);
     }
 
+    void device(int index, LONG state, LONG channels, LONG ppm, LONG delayMs, const float* levels) noexcept {
+        if (!worker.joinable()) return;
+        auto& to = reinterpret_cast<PreviewDevice*>(reinterpret_cast<uint8_t*>(header) + previewDevices)[index];
+        to.state = state; to.channels = channels; to.ppm = ppm; to.delayMs = delayMs;
+        std::copy_n(levels, 16, to.levels);
+    }
+
 private:
     void run() {
         // Any failure only ends the small pictures, never the transmission.
@@ -155,7 +165,7 @@ private:
         STATSTG state{};
         check(stream->Stat(&state, STATFLAG_NONAME), "JPEG length");
         const size_t length = static_cast<size_t>(state.cbSize.QuadPart);
-        if (!length || length > previewBytes - sizeof(PreviewHeader)) return;
+        if (!length || length > previewDevices - sizeof(PreviewHeader)) return;
         HGLOBAL memory = nullptr;
         check(GetHGlobalFromStream(stream, &memory), "JPEG data");
         const void* data = GlobalLock(memory);

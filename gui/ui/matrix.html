@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Audio matrix</title>
+<style>
+  :root { --bg: #0b2547; --panel: #1b4478; --panel2: #2a5a98; --hover: #3a6fb3; --deep: #0d2a4f; --line: #8cc4ff; --soft: rgba(140, 196, 255, .45); --dim: #d2e4fa; --yellow: #ffd84a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: #fff; font: 14px/1.3 "Segoe UI", system-ui, sans-serif; user-select: none; overflow: hidden; }
+  body { display: flex; flex-direction: column; padding: 10px 14px 8px; }
+  button, select, input { font: inherit; color: inherit; }
+  button, select { height: 32px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); padding: 0 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  select { padding: 0 6px; min-width: 0; } option { font-weight: 400; }
+  button:hover:enabled { background: var(--hover); } button:disabled, select:disabled { opacity: .45; cursor: default; }
+  button[aria-pressed=true], button[aria-pressed=true]:hover { background: #fff; color: #0b2547; }
+  select.need { border: 2px solid var(--yellow); }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+  .line { flex: none; display: flex; align-items: center; gap: 8px; } .sp { flex: 1; } .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #head { margin-bottom: 8px; }
+  #box { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 0 10px 14px; }
+  #box > .line { margin-right: 14px; }
+  #to { height: 32px; margin-bottom: 8px; } #to i { font-style: normal; font-weight: 700; padding: 2px 9px; border-radius: 5px; background: var(--yellow); color: #0b2547; } #to i.in { background: #fff; }
+  #to select#port { font-size: 16px; } #note { flex: 1; color: var(--dim); font-size: 13px; }
+  #pre { gap: 14px; height: 38px; margin-bottom: 8px; padding: 0 12px; background: var(--deep); border: 1px solid var(--line); border-radius: 7px; } #pre .cut { color: var(--dim); font-size: 13px; }
+  label { display: flex; align-items: center; gap: 8px; white-space: nowrap; } #pre label { font-size: 16px; font-weight: 700; cursor: pointer; } input[type=checkbox] { width: 18px; height: 18px; margin: 0; }
+  #scroll { flex: 1; min-height: 0; overflow: auto; padding-right: 14px; scrollbar-gutter: stable; scrollbar-color: #6d9fd8 var(--deep); }
+  #grid { display: grid; gap: 2px; align-items: center; }
+  .top { position: sticky; z-index: 2; background: var(--panel); } .bars { top: 0; height: 50px; } .nums { top: 50px; height: 24px; margin-top: -2px; }
+  .b { position: relative; height: 48px; background: var(--deep); border-radius: 3px; overflow: hidden; }
+  .b i, .v i { position: absolute; inset: 0; background: linear-gradient(to top, #7fc0ff 0 70%, #ffd84a 70% 98.4%, #fff 98.4%); clip-path: inset(100% 0 0 0); }
+  .v { position: relative; flex: 1; height: 10px; background: var(--deep); border-radius: 2px; overflow: hidden; } .v i { background: linear-gradient(to right, #7fc0ff 0 70%, #ffd84a 70% 98.4%, #fff 98.4%); clip-path: inset(0 100% 0 0); }
+  .n { line-height: 20px; text-align: center; font-size: 13px; font-weight: 600; border-radius: 3px; } .n.hot { background: #fff; color: #0b2547; }
+  .right { text-align: right; padding-right: 8px; font-size: 13px; color: var(--dim); align-self: end; line-height: 20px; }
+  .g { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; height: 30px; margin-top: 4px; } .g b { font-size: 15px; max-width: 42%; } .g small { font-size: 13px; color: var(--dim); } .g small.bad { color: var(--yellow); font-weight: 600; }
+  .g button { height: 24px; padding: 0 8px; } input[type=number] { width: 64px; height: 24px; background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 0 4px; text-align: right; user-select: text; } .ms { font-size: 13px; gap: 5px; }
+  .src { display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 6px; border-radius: 3px; } .src span { flex: none; width: 76px; white-space: nowrap; } .src.hot { background: var(--panel2); }
+  .x { width: 100%; height: 22px; padding: 0; border: 1px solid rgba(140, 196, 255, .28); border-radius: 3px; background: var(--deep); font-size: 14px; line-height: 18px; }
+  .x:hover:enabled { border-color: #fff; background: var(--panel2); }
+  .x.on, .x.on:hover:enabled { background: var(--yellow); border-color: #fff; color: #0b2547; font-weight: 800; } .x.on::before { content: '✓'; }
+  .x:disabled { opacity: 1; } .idle #grid { opacity: .4; }
+  #foot { margin-top: 8px; font-size: 13px; color: var(--dim); } #foot .key { width: 26px; height: 18px; line-height: 17px; text-align: center; border-radius: 3px; background: var(--yellow); color: #0b2547; font-weight: 800; border: 1px solid #fff; flex: none; } #foot button { color: #fff; font-size: 14px; }
+  .empty { padding: 30px; text-align: center; font-size: 16px; }
+</style>
+</head>
+<body>
+<div class="line" id="head"><button id="mEmbed">Embed: into an SDI output</button><button id="mDis">Disembed: from SDI to Windows</button></div>
+<div id="box">
+  <div class="line" id="to"><i id="way"></i><select id="port" aria-label="Port"></select><span id="note" class="cut"></span><select id="device"></select><label class="ms" id="tDelay" title="An input that an output plays: added to the delay of its picture, for example for a slow screen. Otherwise added to the shortest delay possible.">Delay <input type="number" id="targetDelay" min="-200" max="500" step="1"> ms</label></div>
+  <div class="line" id="pre"><label><input type="checkbox" id="first"> <span id="firstText"></span></label><span id="firstNote" class="cut"></span></div>
+  <div id="scroll"><div id="grid"></div></div>
+</div>
+<div class="line" id="foot"><span class="key">✓</span><span class="cut">connected · one source per channel, a click on another one replaces it · changes work at once</span><span class="sp"></span><button id="one" title="Every channel as it comes">1 : 1</button><button id="clear">Clear all</button></div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const put = (e, text) => { if (e.textContent !== text) { e.textContent = text; if (e.classList.contains('cut')) e.title = text; } };
+const post = m => window.chrome.webview.postMessage(m);
+const full = db => Math.min(100, Math.max(0, (db + 60) / 0.6));
+let S = null, L = {}, D = {}, embed = true, key = '', layout = '', own = null, ownUntil = 0;
+let bars = [], nums = [], rows = [], states = [];
+
+const isInput = p => p.settings.direction === 'Input';
+const ports = () => S.ports.filter(p => isInput(p) !== embed);
+const port = () => S && S.ports.find(p => p.key === key);
+const label = p => 'SDI ' + p.number;
+const fromSdi = p => p.settings.sourceKind === 'SDI' && !!p.settings.source;
+// The port whose engine has the sound: an input that an output plays directly is measured there.
+const engine = p => isInput(p) && S.ports.find(q => q.active && !isInput(q) && fromSdi(q) && q.settings.source === p.key) || p;
+// The own change stays until the state that contains it has come back.
+const matrix = () => own && Date.now() < ownUntil ? own : port().settings.matrix;
+const copy = () => JSON.parse(JSON.stringify(matrix()));
+function change(m) { own = m; ownUntil = Date.now() + 700; post({ cmd: 'set', key, field: 'matrix', value: m }); render(); }
+const works = p => embed ? (fromSdi(p) ? !matrix().unchanged : p.settings.audio === 'Matrix') : matrix().send && !!matrix().target;
+const one = () => embed ? Array.from({ length: 16 }, (_, n) => 's' + (n + 1)) : Array.from({ length: 16 }, (_, n) => n + 1);
+// What is really in force: channel -> source, in the words of the map
+function real(p) {
+  const m = matrix();
+  if (!embed) return m.outMap.map(n => n ? 's' + n : '-');
+  return fromSdi(p) && m.unchanged ? one() : m.map;
+}
+const WORDS = ['', 'opening …', '', 'not there, its channels are silent', 'Windows blocks it: Settings > Privacy > Microphone', 'cannot be opened'];
+
+function groups(p) {
+  const m = matrix(), arriving = (L[engine(p).key] || []).length, name = embed ? (fromSdi(p) ? label(S.ports.find(q => q.key === p.settings.source) || { number: '?' }) : p.settings.source || 'Source') : label(p);
+  const used = Math.max(0, ...m.map.filter(x => x[0] === 's').map(x => +x.slice(1)));
+  const list = [{ id: 's', name, count: !embed || fromSdi(p) ? 16 : m.map.every((x, i) => x === 's' + (i + 1)) ? Math.max(arriving, 2) : Math.max(arriving, used, 2) }];
+  if (embed) m.inputs.forEach((d, i) => list.push({ id: 'abcdefgh'[i], name: d.name, device: i, count: d.channels }));
+  return list;
+}
+const outs = () => embed ? 16 : matrix().target ? matrix().target.channels : 2;
+const column = n => 2 + n + Math.floor(n / 4);
+
+function build(p, list, count) {
+  const g = $('grid'), at = $('scroll').scrollTop; g.replaceChildren(); bars = []; nums = []; rows = []; states = [];
+  const gaps = Math.ceil(count / 4) - 1; let cols = '210px';
+  for (let n = 0; n < count; n++) cols += ' minmax(0, 1fr)' + (n % 4 === 3 && n < count - 1 ? ' 4px' : '');
+  g.style.gridTemplateColumns = cols;
+  const put2 = (e, r, c) => { e.style.gridRow = r; e.style.gridColumn = c; g.append(e); return e; };
+  const back = (cls, r) => put2(el('div', 'top ' + cls), r, '1 / -1'); back('bars', 1); back('nums', 2);
+  put2(el('div', 'top bars right', 'what goes out →'), 1, 1).style.height = '20px';
+  put2(el('div', 'top nums right', embed ? label(p) + ' channel' : 'device channel'), 2, 1);
+  for (let n = 0; n < count; n++) {
+    const b = el('div', 'top bars'), box = el('div', 'b'); box.append(el('i')); b.append(box); bars.push(box.firstChild); put2(b, 1, column(n));
+    const t = el('div', 'top nums'), m = el('div', 'n', n + 1); t.append(m); nums.push(m); put2(t, 2, column(n));
+  }
+  let r = 3;
+  for (const s of list) {
+    const h = el('div', 'g'), title = el('b', 'cut', s.name), note = el('small', 'cut'); title.title = s.name; h.append(title, note); states.push({ ...s, note }); put2(h, r++, '1 / -1');
+    if (s.device !== undefined) {
+      const l = el('label', 'ms'), i = el('input'), x = el('button', '', '✕ Remove'); i.type = 'number'; i.min = -200; i.max = 500; i.value = matrix().inputs[s.device].delay;
+      i.setAttribute('aria-label', `Delay of ${s.name} in ms`); l.title = 'Added to the delay of the picture. 0 fits a microphone next to the camera.';
+      i.onchange = () => { const m = copy(); m.inputs[s.device].delay = Math.max(-200, Math.min(500, Math.round(+i.value) || 0)); i.value = m.inputs[s.device].delay; change(m); };
+      l.append('Delay', i, 'ms'); x.setAttribute('aria-label', 'Remove ' + s.name);
+      x.onclick = () => { // the letters behind it move up
+        const m = copy(); m.inputs.splice(s.device, 1);
+        m.map = m.map.map(v => { const d = 'abcdefgh'.indexOf(v[0]); return d < 0 || d < s.device ? v : d === s.device ? '-' : 'abcdefgh'[d - 1] + v.slice(1); });
+        change(m);
+      };
+      h.append(el('span', 'sp'), l, x);
+    }
+    for (let c = 1; c <= s.count; c++, r++) {
+      const id = s.id + c, name = el('div', 'src'), v = el('div', 'v'), row = { id, cells: [] }; v.append(el('i')); row.level = v.firstChild;
+      name.append(el('span', '', 'Channel ' + c), v); put2(name, r, 1);
+      for (let n = 0; n < count; n++) {
+        const x = el('button', 'x'); x.title = `${s.name} channel ${c} → channel ${n + 1}`; x.setAttribute('aria-label', x.title); x.dataset.cell = id + '>' + (n + 1);
+        x.onclick = () => {
+          const m = copy();
+          if (embed) m.map[n] = m.map[n] === id ? '-' : id; else m.outMap[n] = m.outMap[n] === c ? 0 : c;
+          change(m);
+        };
+        x.onmouseenter = () => { nums[n].classList.add('hot'); name.classList.add('hot'); }; x.onmouseleave = () => { nums[n].classList.remove('hot'); name.classList.remove('hot'); };
+        row.cells.push(put2(x, r, column(n)));
+      }
+      rows.push(row);
+    }
+  }
+  $('scroll').scrollTop = at;
+}
+
+const canOpen = CSS.supports('selector(:open)');
+function options(e, list, value) { // [value, text]; not under the mouse
+  const k = JSON.stringify(list); if (e.dataset.k !== k && !(canOpen && e.matches(':open'))) { e.dataset.k = k; e.replaceChildren(...list.map(([v, t]) => new Option(t, v))); }
+  if (e.value !== value) e.value = value;
+}
+function render() {
+  if (!S) return;
+  $('mEmbed').setAttribute('aria-pressed', embed); $('mDis').setAttribute('aria-pressed', !embed);
+  const all = ports(); if (!all.some(p => p.key === key)) { key = all.length ? all[0].key : ''; own = null; layout = ''; }
+  const p = port();
+  for (const id of ['to', 'pre', 'foot']) $(id).style.visibility = p ? '' : 'hidden';
+  if (!p) { if (layout !== 'none') { layout = 'none'; $('grid').style.gridTemplateColumns = '1fr'; $('grid').replaceChildren(el('div', 'empty', embed ? 'No port is an output now' : 'No port is an input now')); } $('box').classList.remove('idle'); bars = []; rows = []; states = []; return; }
+  const m = matrix(), s = p.settings, sdi = fromSdi(p), on = works(p), from = engine(p), devices = S.audioDevices || [];
+  put($('way'), embed ? 'OUT' : 'IN'); $('way').className = embed ? '' : 'in';
+  options($('port'), all.map(q => [q.key, label(q)]), key);
+  put($('note'), embed ? (!s.source ? 'no source chosen' : sdi ? 'picture from ' + label(S.ports.find(q => q.key === s.source) || { number: '?' }) : s.sourceKind + ' ' + s.source) + (p.active ? '' : ' · stopped, no levels') : from === p ? (p.active ? 'sends to the network' : 'stopped, no levels') : 'input for ' + label(from));
+  const dev = $('device'); $('tDelay').style.display = embed ? 'none' : '';
+  if (embed) {
+    options(dev, [['', '+ Audio device'], ...devices.filter(d => d.input && !m.inputs.some(u => u.id === d.id)).map(d => [d.id, d.name])], '');
+    dev.disabled = !on || m.inputs.length >= 8; dev.setAttribute('aria-label', 'Add a Windows audio device as a source'); dev.style.width = '170px';
+  } else {
+    const list = devices.filter(d => !d.input).map(d => [d.id, d.name]); if (m.target && !list.some(([id]) => id === m.target.id)) list.unshift([m.target.id, m.target.name + ' (not there)']);
+    options(dev, [['', 'Choose a device'], ...list], m.target ? m.target.id : ''); dev.disabled = !m.send; dev.setAttribute('aria-label', 'Windows audio device'); dev.style.width = '300px';
+    if (document.activeElement !== $('targetDelay')) $('targetDelay').value = m.target ? m.target.delay : 0; $('targetDelay').disabled = !on;
+  }
+  dev.classList.toggle('need', !embed && m.send && !m.target);
+  $('first').checked = embed ? !on : m.send; $('first').disabled = embed && !sdi && p.active;
+  put($('firstText'), !embed ? 'Also send to a Windows audio device' : sdi || !s.source ? 'Audio unchanged' : 'Audio as chosen: ' + (s.audio === 'Matrix' ? 'Stereo 1&2' : s.audio));
+  const state = !embed && (D[from.key] || [])[8], broken = state && state.state > 2;
+  put($('firstNote'), !embed ? (!m.send ? 'off · what goes to the network or to another port is not touched either way' : !m.target ? 'choose a device on the right' : broken ? '⚠ ' + WORDS[state.state] : from !== p && state && state.state === 2 ? `a copy, timed to the picture of ${label(from)} · ${state.delayMs} ms` : 'a copy · what goes to the network or to another port stays the same')
+    : on ? 'the matrix decides what goes out' : sdi ? 'all channels go on as they come · clear the box to use the matrix' : p.active ? 'stop the port to use the matrix' : 'clear the box to use the matrix');
+  $('box').classList.toggle('idle', !on); $('one').disabled = $('clear').disabled = !on;
+  const list = groups(p), count = outs(), k = JSON.stringify([embed, key, count, list]);
+  if (k !== layout) { layout = k; build(p, list, count); }
+  for (const g of states) if (g.device !== undefined) {
+    const d = (D[p.key] || [])[g.device], bad = d && d.state > 2; g.note.className = 'cut' + (bad ? ' bad' : '');
+    put(g.note, bad ? '⚠ ' + WORDS[d.state] : d && d.state === 2 ? `Windows audio device · sound ${d.delayMs} ms after it came in` : 'Windows audio device');
+  }
+  const map = real(p);
+  for (const row of rows) row.cells.forEach((x, n) => { const yes = map[n] === row.id; x.classList.toggle('on', yes); x.setAttribute('aria-pressed', yes); x.disabled = !on; });
+  levels();
+}
+function levels() {
+  const p = S && port(); if (!p || !rows.length) return;
+  const from = engine(p), source = L[from.key] || [], map = real(p), on = works(p);
+  const db = id => { const c = +id.slice(1) - 1; if (id[0] === 's') return c < source.length ? source[c] : -90; const d = (D[p.key] || [])['abcdefgh'.indexOf(id[0])]; return d && d.state === 2 && c < d.levels.length ? d.levels[c] : -90; };
+  for (const row of rows) row.level.style.clipPath = `inset(0 ${100 - full(db(row.id))}% 0 0)`;
+  bars.forEach((b, n) => b.style.clipPath = `inset(${100 - (map[n] === '-' || !on && !(embed && fromSdi(p)) ? 0 : full(db(map[n])))}% 0 0 0)`);
+}
+const pick = (way, k) => { embed = way; key = k || ''; own = null; layout = ''; render(); };
+$('mEmbed').onclick = () => pick(true); $('mDis').onclick = () => pick(false); $('port').onchange = e => pick(embed, e.target.value);
+$('first').onchange = e => {
+  const p = port(), m = copy();
+  if (!embed) { m.send = e.target.checked; change(m); }
+  else if (fromSdi(p) || !p.settings.source) { m.unchanged = e.target.checked; change(m); }
+  else post({ cmd: 'set', key, field: 'audio', value: e.target.checked ? 'Stereo 1&2' : 'Matrix' });
+};
+$('device').onchange = e => {
+  const d = (S.audioDevices || []).find(x => x.id === e.target.value), m = copy(); e.target.blur(); if (!d && embed) return;
+  const use = d && { id: d.id, name: d.name, channels: d.channels, delay: 0 };
+  if (embed) m.inputs.push(use); else if (d || !e.target.value) m.target = use || null;
+  change(m);
+};
+$('targetDelay').onchange = e => { const m = copy(); if (!m.target) return; m.target.delay = Math.max(-200, Math.min(500, Math.round(+e.target.value) || 0)); e.target.value = m.target.delay; change(m); };
+$('one').onclick = () => { const m = copy(); if (embed) m.map = one(); else m.outMap = one(); change(m); };
+$('clear').onclick = () => { const m = copy(); if (embed) m.map = m.map.map(() => '-'); else m.outMap = m.outMap.map(() => 0); change(m); };
+window.chrome.webview.addEventListener('message', e => {
+  const d = e.data;
+  if (d.type === 'state') { S = d; render(); }
+  else if (d.type === 'levels') { const n = Object.values(D).flat().map(x => x.state).join(); L = d.ports; D = d.devices || {}; if (S && (n !== Object.values(D).flat().map(x => x.state).join() || (groups0() !== layout0))) { layout0 = groups0(); render(); } else levels(); }
+  else if (d.type === 'port' && d.key) { const p = S && S.ports.find(q => q.key === d.key); if (p) pick(!isInput(p), d.key); else key = d.key; }
+});
+let layout0 = ''; // how many channels arrive: more rows
+const groups0 = () => { const p = port(); return p ? String((L[engine(p).key] || []).length) : ''; };
+post({ cmd: 'ready' });
+</script>
+</body>
+</html>

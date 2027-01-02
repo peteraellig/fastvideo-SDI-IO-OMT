@@ -20,8 +20,9 @@
   select:disabled, input[type=text]:disabled { opacity: 1; background: var(--deep); border-color: var(--soft); cursor: default; }
   :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
   .cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #btnMeters[aria-pressed=true], #btnMeters[aria-pressed=true]:hover, #btnShare[aria-pressed=true], #btnShare[aria-pressed=true]:hover { background: #fff; color: #0b2547; }
-  #btnShare { width: 196px; padding: 0; }
+  #btnMatrix[aria-pressed=true], #btnMatrix[aria-pressed=true]:hover, #btnMeters[aria-pressed=true], #btnMeters[aria-pressed=true]:hover, #btnShare[aria-pressed=true], #btnShare[aria-pressed=true]:hover { background: #fff; color: #0b2547; }
+  #btnShare { width: 196px; padding: 0; } .tight { display: none; }
+  @media (max-width: 1420px) { .wide { display: none; } .tight { display: inline; } .bar > button { padding: 0 10px; } .bar > #btnShare { padding: 0; } div.bar { gap: 6px; } }
   .go { background: #146b2a; border-color: #8fe6a6; } .go:hover:enabled { background: #1b8436; }
   .stop { background: #b3261e; border-color: #ff9b94; } .stop:hover:enabled { background: #cf3328; }
 
@@ -58,13 +59,26 @@
   /* used by another program: the whole column is grey, only the words stay readable */
   .port.taken { background: #33475f; border-color: #8a9bb0; border-style: dashed; } .port.taken > b { color: #c3cedb; } .port.taken .pic { background: #22344a; color: #fff; }
   .port.taken .dir, .port.taken .dir:hover { background: #7d8fa5; color: #0b2547; outline: 0; }
-  .taken-field, select.taken-field:disabled, input.taken-field[type=text]:disabled, .taken-field button:disabled { opacity: .4; } .run.taken-field { opacity: 1; }
+  .taken-field, select.taken-field:disabled, input.taken-field[type=text]:disabled, .taken-field button:disabled { opacity: .4; } .run.taken-field, .aud.taken-field > :disabled { opacity: 1; }
+  /* an input that another port plays directly: the way through the card instead of the controls, which have no meaning then */
+  /* one frame over the tile and the two rows below it (gap 4 + 32 each), which are empty then */
+  .way { position: absolute; inset: -1px -1px -73px; z-index: 1; display: none; flex-wrap: wrap; align-items: center; align-content: center; gap: 5px 10px; padding: 0 16px; border: 2px solid #fff; border-radius: 8px; background: var(--deep); }
+  .way p { flex: 0 0 100%; margin: 0; font-size: 16px; font-weight: 700; line-height: 20px; text-align: center; } .way p + p { font-size: 14px; font-weight: 400; }
+  .given .way { display: flex; } .port.given { border-color: transparent; } .port.given > :not(.way) { visibility: hidden; } .given-field { visibility: hidden; }
+  .way span { flex: none; text-align: center; font-size: 17px; font-weight: 600; line-height: 24px; white-space: nowrap; }
+  .way i { display: block; width: 58px; margin: 0 auto 2px; border-radius: 5px; font-style: normal; font-size: 15px; font-weight: 700; line-height: 24px; background: #fff; color: #0b2547; } .way u + span i { background: var(--yellow); }
+  .way u { flex: 1; position: relative; height: 4px; margin-right: 12px; background: #fff; } .way u::after { content: ''; position: absolute; right: -12px; top: -7px; border: 9px solid transparent; border-right: 0; border-left: 14px solid #fff; }
+  .many .way { gap: 6px; padding: 0 8px; } .many .way span { font-size: 15px; } .many .way i { width: 44px; font-size: 14px; } .many .way p, .many .way p + p { font-size: 13px; line-height: 16px; }
+  .from button { height: 18px; padding: 0; border: 0; background: none; font-size: 13px; font-weight: 600; text-decoration: underline; color: #fff; } .from button:hover:enabled { background: none; color: var(--yellow); }
   /* loudest channel that goes on, at the edge of the picture; the scale is the one of the meters window */
   .lev { position: absolute; right: 0; top: 0; bottom: 0; width: 9px; background: #06152b; border-left: 1px solid #06152b; }
   .lev i { position: absolute; inset: 0; background: linear-gradient(to top, #7fc0ff 0 70%, #ffd84a 70% 98.4%, #fff 98.4%); clip-path: inset(100% 0 0 0); }
   .gone { display: flex; align-items: center; justify-content: center; height: 68px; border: 1px dashed rgba(140, 196, 255, .6); border-radius: 8px; color: var(--dim); font-size: 14px; text-align: center; padding: 0 8px; }
   select.need { border: 2px solid var(--yellow); }
   .from { height: 18px; margin-top: -3px; padding-left: 8px; font-size: 13px; color: var(--dim); }
+  .aud { display: flex; align-items: center; gap: 6px; height: 32px; min-width: 0; } .aud > select { flex: 1; } .aud > button { flex: none; height: 30px; width: 76px; padding: 0; }
+  .aud label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; } .aud input { flex: none; width: 18px; height: 18px; margin: 0; } .aud [hidden] { display: none; }
+  .many .aud label { gap: 5px; font-size: 13px; } .many .aud > button { width: 30px; } .short, .many .long { display: none; } .many .short { display: inline; }
   .run { display: flex; align-items: center; gap: 8px; height: 32px; white-space: nowrap; min-width: 0; }
   .run span { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; } .run .bad { font-weight: 600; }
   .run button { width: 92px; height: 30px; padding: 0; flex: none; }
@@ -117,13 +131,14 @@
   <span id="sum">Looking for ports …</span><span id="note" class="cut" role="status"></span>
   <button id="btnUpdate" hidden title="A new version can be installed">↑ Update</button>
   <button id="btnShare">LANshare</button>
-  <button id="btnMeters" title="Small window with the audio levels of all ports; it stays above other programs">♪ Audio meters</button>
+  <button id="btnMeters" title="Small window with the audio levels of all ports; it stays above other programs">♪ <span class="wide">Audio meters</span><span class="tight">Meters</span></button>
+  <button id="btnMatrix" title="Swap SDI channels, put Windows audio devices on SDI, or send the sound of an SDI input to one">▦ <span class="wide">Audio matrix</span><span class="tight">Matrix</span></button>
   <button id="btnStart" class="go" title="Start every port that has a name or a source">▶ Start all</button>
   <button id="btnStop" class="stop">■ Stop all</button>
 </div>
 <main id="main">
-  <section><h2>OUTPUTS <small>Network → SDI</small></h2><div class="g" id="gOut"></div></section>
-  <section><h2>INPUTS <small>SDI → network</small></h2><div class="g" id="gIn"></div></section>
+  <section><h2>OUTPUTS <small>Network or SDI → SDI</small></h2><div class="g" id="gOut"></div></section>
+  <section><h2>INPUTS <small>SDI → network or SDI output</small></h2><div class="g" id="gIn"></div></section>
 </main>
 <div class="logwrap"><div id="log">
   <div class="lh"><b>LOG</b><button id="lAll">All</button><button id="lBad"></button><select id="lPort" aria-label="Show the log of"></select>
@@ -136,8 +151,12 @@
   <div class="state cut" id="dState"></div>
   <div class="f" id="form">
     <label for="fKind" data-out>Source type</label><select data-out id="fKind" data-f="sourceKind"><option>OMT</option><option>NDI</option></select>
-    <label for="fSource" data-out>Source (can be typed)</label><input data-out type="text" id="fSource" data-f="source" spellcheck="false" placeholder="HOST (name), for a source that is not in the list">
-    <label for="fBuffer" data-out>Buffer</label><select data-out id="fBuffer" data-f="buffer" title="More pictures = more delay, but safer on a shaky network"></select>
+    <label for="fSource" data-net>Source (can be typed)</label><input data-net type="text" id="fSource" data-f="source" spellcheck="false" placeholder="HOST (name), for a source that is not in the list">
+    <label for="fPort" data-sdi>SDI input</label><select data-sdi id="fPort" data-f="source"></select>
+    <label for="fFormat" data-conv>Output format</label><select data-conv id="fFormat" data-f="outputFormat" title="The standards converter changes size, fields and frame rate"></select>
+    <label for="fMotion" data-conv>50 ↔ 60 pictures</label><select data-conv id="fMotion" data-f="motion"><option value="Smooth">Smooth: new pictures in between</option><option value="Fast">Fast: repeat or leave out, less delay</option></select>
+    <label for="fFit" data-conv>4:3 ↔ 16:9</label><select data-conv id="fFit" data-f="fit"><option value="Bars">Black bars</option><option value="Crop">Cut off</option><option value="Stretch">Distort</option></select>
+    <label for="fBuffer" data-net>Buffer</label><select data-net id="fBuffer" data-f="buffer" title="More pictures = more delay, but safer on a shaky network"></select>
     <label for="fQuality" data-in>OMT quality</label><select data-in id="fQuality" data-f="quality"><option>High</option><option>Normal</option><option>Low</option></select>
     <label for="fDuplicate" data-in>If the name exists</label><select data-in id="fDuplicate" data-f="duplicate"><option>Abort</option><option>Add a number</option><option>Retry until free</option><option>Retry 10 minutes</option></select>
     <label class="chk"><input type="checkbox" data-f="ndiReferenceLevel"> NDI audio at NDI reference level (+20 dB)</label>
@@ -164,7 +183,7 @@ const AUDIO = {
   All: [['8 channels', '8 channels  (1–8)'], ['16 channels', '16 channels  (1–16)']],
   Stereo: [1, 3, 5, 7].map(n => [`Stereo ${n}&${n + 1}`]),
   Mono: Array.from({ length: 16 }, (_, n) => ['Mono ' + (n + 1)]),
-  '—': [['Off']]
+  '—': [['Matrix', 'Matrix …'], ['Off']]
 };
 for (let n = 2; n <= 8; n++) $('fBuffer').add(new Option(n + ' pictures', n));
 
@@ -217,7 +236,7 @@ function build() {
     };
     row(output ? 'SDI output' : 'SDI input', (p, c) => isInput(p) === output ? el('div', 'gone', `${label(p)} is an ${output ? 'input ↓' : 'output ↑'}`) : buildPort(p, c), true);
     if (output) {
-      const b = el('button', '', '↻ Refresh'); b.id = 'refresh'; b.title = 'Look for OMT and NDI sources on the network again'; b.onclick = () => send('find');
+      const b = el('button', '', '↻ Refresh'); b.id = 'refresh'; b.title = 'New sources appear by themselves. This starts the search again.'; b.onclick = () => send('find');
       row('Source', (p, c) => c.source = select(p, 'source', 'Source')).append(b);
       row('', (p, c) => c.from = el('div', 'from cut')).style.minHeight = '0';
     } else {
@@ -230,13 +249,20 @@ function build() {
     }
     row('Audio', (p, c) => {
       c.audio = select(p, 'audio', 'Audio');
-      for (const g in AUDIO) { const o = el('optgroup'); o.label = g; for (const [v, t] of AUDIO[g]) o.append(new Option(t || v, v)); c.audio.append(o); }
-      return c.audio;
+      for (const g in AUDIO) { const o = el('optgroup'); o.label = g; for (const [v, t] of AUDIO[g]) if (output || v !== 'Matrix') o.append(new Option(t || v, v)); c.audio.append(o); }
+      const cell = c.aud = el('div', 'aud'); cell.append(c.audio); if (!output) return cell;
+      // from SDI to SDI: every channel as it comes, or the matrix
+      const both = (long, short) => [el('span', 'long', long), el('span', 'short', short)];
+      c.whole = el('label'); c.same = el('input'); c.same.type = 'checkbox'; name(c.same, p, 'same', 'Audio unchanged'); c.whole.append(c.same, ...both('Audio unchanged', 'Unchanged'));
+      c.same.onchange = () => { const q = port(p.key); change(p.key, 'matrix', { ...q.settings.matrix, unchanged: c.same.checked }); if (!c.same.checked) send('matrix', { key: p.key }); };
+      c.mix = el('button'); name(c.mix, p, 'mix', 'Audio matrix'); c.mix.append(...both('Matrix', '▦')); c.mix.onclick = () => send('matrix', { key: p.key });
+      c.audio.addEventListener('change', () => { if (c.audio.value === 'Matrix') send('matrix', { key: p.key }); });
+      cell.prepend(c.whole); cell.append(c.mix); return cell;
     });
     row('Status', (p, c) => { const e = el('div', 'run'); c.status = el('span'); c.run = el('button'); name(c.run, p, 'run'); c.run.onclick = () => toggle(p.key); e.append(c.status, c.run); return e; });
     row('Settings', (p, c) => { const b = c.set = el('button', 'set', '⚙ Settings'); name(b, p, 'set', 'Settings'); b.onclick = () => openSettings(p.key); return b; });
   }
-  keys = { layout: keys.layout };
+  keys = { layout: keys.layout }; for (const k in touched) delete touched[k]; // new fields are empty: fill them at once
   if (focus) { const e = document.querySelector(`[data-id="${CSS.escape(focus)}"]`); if (e) e.focus({ preventScroll: true }); }
   // a port that changes its side glides there
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) for (const e of document.querySelectorAll('.port')) {
@@ -261,10 +287,41 @@ function buildPort(p, c) {
   c.dir = el('button', 'dir'); name(c.dir, p, 'dir');
   c.dir.onclick = () => { const q = port(p.key); if (!q.active) wantFocus = p.key + '|' + (isInput(q) ? 'source' : 'sender'); send('set', { key: p.key, field: 'direction', value: isInput(q) ? 'Output' : 'Input' }); };
   const title = el('b', '', label(p)); title.title = `${p.name}\nConnectors: in ${p.inputs || '–'}, out ${p.outputs || '–'}`;
-  e.append(c.pic, title, c.dir);
+  c.way = el('div', 'way'); c.way.setAttribute('role', 'img');
+  e.append(c.pic, title, c.dir, c.way);
   return e;
 }
 function change(key, field, value) { touched[key + '|' + field] = Date.now(); send('set', { key, field, value }); }
+// The output that plays this port directly, without the network.
+const playedBy = p => p.inUse && S.ports.find(q => q.active && !isInput(q) && q.settings.sourceKind === 'SDI' && q.settings.source === p.key);
+// 1–2, 5–8
+function ranges(numbers) {
+  const parts = [];
+  for (const n of numbers) { const last = parts[parts.length - 1]; if (last && last[1] === n - 1) last[1] = n; else parts.push([n, n]); }
+  return parts.map(([a, b]) => a === b ? a : a + '–' + b).join(', ');
+}
+// What comes in there: format and the channels with sound. A channel counts for 3 s after its last sound, so that pauses in speech do not flicker.
+function showArrives(p, c) {
+  // even levels (a test tone) are sent only once: the last ones count until others come
+  const now = Date.now(); c.heard = c.heard || []; (c.now || []).forEach((db, n) => { if (db > -60) c.heard[n] = now; });
+  const on = c.heard.map((at, n) => now - at < 3000 ? n + 1 : 0).filter(n => n);
+  put(c.arrives, !c.given.picture ? 'no signal' : (c.given.incoming ? c.given.incoming + ' · ' : '') + (on.length ? 'sound on ch ' + ranges(on) : 'no sound'));
+}
+function showWay(p, c) {
+  const to = playedBy(p); c.given = to;
+  c.port.classList.toggle('given', !!to);
+  for (const e of [c.sender, c.output, c.source, c.from, c.aud, c.run, c.set]) if (e) e.classList.toggle('given-field', !!to);
+  if (!to) { c.heard = c.now = null; return; }
+  if (!changed('way' + p.key, [label(p), label(to)])) { showArrives(p, c); return; }
+  const end = (way, q) => { const e = el('span'); e.append(el('i', '', way), label(q)); return e; };
+  c.way.replaceChildren(end('IN', p), el('u'), end('OUT', to), el('p', '', `${label(p)} is input for ${label(to)}`), c.arrives = el('p'));
+  showArrives(p, c);
+  c.way.title = `${label(p)} is the input, ${label(to)} plays it directly. Stop ${label(to)} to use this port for something else.`; c.way.setAttribute('aria-label', c.way.title);
+}
+function changeFormat(key) {
+  const p = port(key); if (p.active) { say(`${label(p)}: stop the port first, then change the output format`); return; }
+  openSettings(key); $('fFormat').focus();
+}
 const fresh = (p, field) => Date.now() - (touched[p.key + '|' + field] || 0) < 700;
 function toggle(key) {
   const p = port(key), c = cells[key]; if (!p) return;
@@ -275,8 +332,9 @@ function toggle(key) {
 
 function update(p) {
   const c = cells[p.key], s = p.settings, input = isInput(p), f = p.fault, locked = p.active || p.inUse;
-  c.port.classList.toggle('taken', p.inUse); c.lev.style.display = p.active ? '' : 'none';
-  for (const e of [c.sender, c.output, c.source, c.from, c.audio, c.run.parentElement, c.set]) if (e) e.classList.toggle('taken-field', p.inUse);
+  showWay(p, c);
+  c.port.classList.toggle('taken', p.inUse && !c.given); c.lev.style.display = p.active ? '' : 'none';
+  for (const e of [c.sender, c.output, c.source, c.from, c.aud, c.run.parentElement, c.set]) if (e) e.classList.toggle('taken-field', p.inUse);
   c.port.classList.toggle('warning', !!f && f.level === 'warning'); c.port.classList.toggle('error', !!f && f.level === 'error');
   if (changed('tri' + p.key, f)) {
     if (c.tri) c.tri.remove();
@@ -301,26 +359,49 @@ function update(p) {
   } else {
     fillSources(p, c.source); c.source.disabled = locked;
     const value = s.source ? s.sourceKind + '|' + s.source : ''; if (!fresh(p, 'source') && c.source.value !== value) c.source.value = value;
-    c.source.classList.toggle('need', !s.source && !p.inUse); c.source.title = s.source;
+    c.source.classList.toggle('need', !s.source && !p.inUse); c.source.title = s.sourceKind === 'SDI' ? portName(s.source) : s.source;
     const found = (S.sources[s.sourceKind] || []).includes(s.source), host = split(s.source).host;
-    put(c.from, !s.source ? '' : [s.sourceKind, host].filter(Boolean).join(' · ') + (!found && S.searched && !p.picture ? ' · not in the list' : ''));
+    const sdi = s.sourceKind === 'SDI' && s.source;
+    if (changed('from' + p.key, [!!sdi, sdi && s.outputFormat]) && sdi) {
+      const b = el('button', '', 'change output format'); b.onclick = () => changeFormat(p.key); b.setAttribute('aria-label', `Change the output format of ${label(p)}`);
+      c.from.replaceChildren((s.outputFormat === S.formats[0] ? 'As source' : s.outputFormat.replace(/ (PAL|NTSC)$/, '')) + ' · ', b);
+    }
+    if (!sdi) put(c.from, !s.source ? '' : [s.sourceKind, host, S.formats && s.outputFormat !== S.formats[0] && 'to ' + s.outputFormat].filter(Boolean).join(' · ') + (!found && S.searched && !p.picture ? ' · not in the list' : ''));
   }
-  c.audio.disabled = locked; c.set.disabled = p.inUse; if (!fresh(p, 'audio') && c.audio.value !== s.audio) c.audio.value = s.audio;
-  if (changed('st' + p.key, [f && f.level, f && f.word, p.phase, p.format, p.picture, p.status])) {
+  if (!input) {
+    const whole = s.sourceKind === 'SDI' && !!s.source, same = fresh(p, 'matrix') ? c.same.checked : s.matrix.unchanged;
+    c.whole.hidden = !whole; c.audio.hidden = whole; c.mix.hidden = !whole && s.audio !== 'Matrix';
+    c.same.checked = same; c.same.disabled = p.inUse; c.mix.disabled = p.inUse || whole && same;
+    c.whole.title = same ? 'All audio channels go on as they come. Clear the box to swap channels or to add Windows audio devices.' : 'The audio matrix decides what goes out';
+  }
+  c.audio.disabled = locked;
+  c.set.disabled = p.inUse; if (!fresh(p, 'audio') && c.audio.value !== s.audio) c.audio.value = s.audio;
+  if (changed('st' + p.key, [f && f.level, f && f.word, c.given && c.given.key, p.phase, p.format, p.picture, p.status])) {
     c.status.className = f && f.level !== 'info' ? 'bad' : ''; c.status.title = f ? f.text : p.status;
-    if (f) c.status.replaceChildren(...(f.level === 'info' ? ['⊘ ' + f.word] : [triangle(f.level), f.word]));
+    if (c.given) c.status.replaceChildren(); // the frame says it
+    else if (f) c.status.replaceChildren(...(f.level === 'info' ? ['⊘ ' + f.word] : [triangle(f.level), f.word]));
     else c.status.replaceChildren(p.phase === 'running' && p.picture ? '▶ ' + p.format.replace(/ (PAL|NTSC)$/, '') : p.active ? '… ' + (p.phase === 'stopping' ? 'Stopping' : 'Starting') : '■ Stopped');
   }
   put(c.run, p.active ? '■ Stop' : '▶ Start'); c.run.classList.toggle('stop', p.active); c.run.classList.toggle('go', !p.active);
   c.run.setAttribute('aria-label', `${p.active ? 'Stop' : 'Start'} ${label(p)}`);
   c.run.disabled = p.phase === 'stopping' || (!p.active && (p.missing || p.inUse));
 }
+const canOpen = CSS.supports('selector(:open)');
+const portName = key => { const q = port(key); return q ? label(q) : 'a port that is not there'; };
+// The ports an output can play directly; the chosen one stays in the list even when it has gone.
+function sdiInputs(p) {
+  const s = p.settings, list = S.ports.filter(q => q.capture && q.key !== p.key).map(q => [q.key, label(q)]);
+  if (s.sourceKind === 'SDI' && s.source && !list.some(([key]) => key === s.source)) list.unshift([s.source, portName(s.source)]);
+  return list;
+}
 function fillSources(p, e) {
   const s = p.settings, lists = ['OMT', 'NDI'].map(kind => {
     const names = S.sources[kind] || [];
     return [kind, s.sourceKind === kind && s.source && !names.includes(s.source) ? [s.source, ...names] : names, names];
   });
-  if (!changed('src' + p.key, [lists, s.source, S.searching, S.searched])) return;
+  if (canOpen && e.matches(':open')) return; // the list changes by itself, but not under the mouse
+  const inputs = S.formats ? sdiInputs(p) : [];
+  if (!changed('src' + p.key, [lists, inputs, s.source, S.searching, S.searched])) return;
   const old = e.value;
   e.replaceChildren(new Option('Choose a source', ''));
   for (const [kind, names, found] of lists) {
@@ -332,6 +413,11 @@ function fillSources(p, e) {
     }
     e.append(g);
   }
+  if (inputs.length) {
+    const g = el('optgroup'); g.label = 'SDI input, direct (standards converter)';
+    for (const [key, text] of inputs) g.append(new Option(text, 'SDI|' + key));
+    e.append(g);
+  }
   e.value = old;
 }
 
@@ -340,6 +426,7 @@ function levels(ports) {
   if (S) for (const p of S.ports) {
     const c = cells[p.key], all = ports[p.key] || [];
     if (!c || !c.lev) continue;
+    if (c.given) { c.now = ports[c.given.key]; if (c.arrives) showArrives(p, c); }
     const top = Math.max(-90, ...p.passedOn.map(n => n < all.length ? all[n] : -90));
     c.lev.firstChild.style.clipPath = `inset(${100 - Math.min(100, Math.max(0, (top + 60) / 0.6))}% 0 0 0)`;
   }
@@ -389,15 +476,23 @@ function renderDialog() {
   put($('dState'), (p.fault ? p.fault.text : p.status) + (p.active ? ` · CPU ${p.cpu.toFixed(1)}% · ${p.ramMb} MB` : ''));
   for (const e of $('form').querySelectorAll('[data-in]')) e.style.display = input ? '' : 'none';
   for (const e of $('form').querySelectorAll('[data-out]')) e.style.display = input ? 'none' : '';
+  const sdi = !input && s.sourceKind === 'SDI';
+  for (const e of $('form').querySelectorAll('[data-net]')) e.style.display = input || sdi ? 'none' : '';
+  for (const e of $('form').querySelectorAll('[data-sdi]')) e.style.display = sdi ? '' : 'none';
+  const own = !input && S.formats && s.outputFormat !== S.formats[0];
+  for (const e of $('form').querySelectorAll('[data-conv]')) e.style.display = input || !S.formats ? 'none' : '';
+  if (S.formats && changed('formats', S.formats)) { $('fFormat').replaceChildren(...S.formats.map(f => new Option(f))); $('fKind').add(new Option('SDI input, direct', 'SDI')); }
+  if (S.formats && changed('fports', [p.key, sdiInputs(p)])) $('fPort').replaceChildren(new Option('Choose an input', ''), ...sdiInputs(p).map(([key, text]) => new Option(text, key)));
   for (const c of $('form').querySelectorAll('[data-f]')) {
     const f = c.dataset.f, v = s[f];
     c.disabled = p.active && f !== 'autoRestart' && f !== 'autoStart';
     if (f === 'ndiReferenceLevel') c.disabled = c.disabled || !(input ? s.output.includes('NDI') : s.sourceKind === 'NDI');
+    if (f === 'motion' || f === 'fit') c.disabled = c.disabled || !own;
     if (f === 'quality' || f === 'duplicate') c.disabled = c.disabled || !s.output.includes('OMT');
     if (fresh(p, f) || (c.type === 'text' && document.activeElement === c)) continue;
     if (c.type === 'checkbox') c.checked = v; else if (c.value !== String(v)) c.value = String(v);
   }
-  const fig = p.figures.length ? p.figures : (input ? ['Pictures', 'Lost pictures', 'Lost audio samples', 'Errors', 'Encode average', 'Encode P95'] : ['Pictures', 'Late', 'Dropped', 'Repeated', 'Resyncs', 'Silent samples']).map(n => [n, '–']);
+  const fig = p.figures.length ? p.figures : (input ? ['Pictures', 'Lost pictures', 'Lost audio samples', 'Errors', 'Encode average', 'Encode P95'] : ['Pictures', 'Late', 'Dropped', 'Repeated', sdi || own ? 'Delay' : 'Resyncs', 'Silent samples']).map(n => [n, '–']);
   if (changed('fig', fig)) $('figs').replaceChildren(...fig.map(([n, v]) => { const d = el('div'); d.append(el('small', 'cut', n), el('b', '', v)); return d; }));
 }
 $('form').addEventListener('change', e => {
@@ -417,7 +512,7 @@ function render() {
   $('btnUpdate').hidden = !S.update; put($('btnUpdate'), '↑ Update ' + S.update);
   put($('hCpu'), S.system.cpu); put($('hRam'), S.system.ram);
   put($('hEng'), S.ports.reduce((a, p) => a + p.cpu, 0).toFixed(1) + '% · ' + S.ports.reduce((a, p) => a + p.ramMb, 0) + ' MB');
-  $('btnMeters').setAttribute('aria-pressed', S.meters);
+  $('btnMeters').setAttribute('aria-pressed', S.meters); $('btnMatrix').setAttribute('aria-pressed', S.matrixOpen);
   const h = S.share, closed = h.phase === 'on' && !h.firewall;
   $('btnShare').setAttribute('aria-pressed', S.shareOpen);
   put($('btnShare'), h.phase === 'on' ? `${closed ? '⚠' : '●'} LANshare on · ${h.viewers}` : { checking: '… LANshare', unavailable: '⊘ LANshare', off: '○ LANshare off', starting: '… LANshare starting', stopping: '… LANshare stopping', error: '⚠ LANshare' }[h.phase]);
@@ -433,7 +528,7 @@ function render() {
   }
   renderDialog();
 }
-$('btnMeters').onclick = () => send('meters'); $('btnShare').onclick = () => send('share'); $('btnUpdate').onclick = () => send('update');
+$('btnMeters').onclick = () => send('meters'); $('btnMatrix').onclick = () => send('matrix'); $('btnShare').onclick = () => send('share'); $('btnUpdate').onclick = () => send('update');
 $('btnStart').onclick = () => send('startAll'); $('btnStop').onclick = () => send('stopAll');
 $('lNdi').onclick = e => { e.preventDefault(); send('open', { what: 'ndi' }); }; $('lOmt').onclick = e => { e.preventDefault(); send('open', { what: 'omt' }); };
 const tick = () => put($('clock'), new Date().toLocaleString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })); tick(); setInterval(tick, 500);

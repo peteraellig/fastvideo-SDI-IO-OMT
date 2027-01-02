@@ -49,6 +49,13 @@ public sealed class EngineProcess : IDisposable
         catch (Exception ex) when (ex is IOException or InvalidOperationException) { }
     }
 
+    /// <summary>Another audio matrix for the running engine.</summary>
+    public void SendAudio(string text)
+    {
+        try { process.StandardInput.WriteLine("audio " + text); process.StandardInput.Flush(); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException) { }
+    }
+
     public void Kill()
     {
         try { process.Kill(true); }
