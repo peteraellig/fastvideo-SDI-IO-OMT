@@ -1,4 +1,4 @@
-# FastVideo IO-SDI-OMT for Windows
+# FastVideo IO-SDI-OMT for Windows 2.2.0.11
 
 **[Latest Windows release](https://github.com/peteraellig/fastvideo-SDI-IO-OMT/releases/latest)** · [macOS version](https://github.com/peteraellig/fastvideo-SDI-IO-OMT-macos) · [Release history](https://github.com/peteraellig/fastvideo-SDI-IO-OMT/releases) · [0BSD license](LICENSE)
 
