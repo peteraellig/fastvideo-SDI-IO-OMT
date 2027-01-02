@@ -1,34 +1,60 @@
-# FastVideo SDI-IO-OMT
+# FastVideo IO-SDI-OMT for Windows
 
-**[Download the Windows x64 installer · 2.2.0.0](https://github.com/peteraellig/fastvideo-SDI-IO-OMT/releases/download/v2.2.0.0/FastVideo-IO-SDI-OMT-Setup-2.2.0.0.exe)** · [macOS version](https://github.com/peteraellig/fastvideo-SDI-IO-OMT-macos) · [Release notes](CHANGELOG.md) · [0BSD license](LICENSE)
+**[Latest Windows release](https://github.com/peteraellig/fastvideo-SDI-IO-OMT/releases/latest)** · [macOS version](https://github.com/peteraellig/fastvideo-SDI-IO-OMT-macos) · [Release history](https://github.com/peteraellig/fastvideo-SDI-IO-OMT/releases) · [0BSD license](LICENSE)
 
-Convert multiple channels between Blackmagic SDI, OMT and NDI. Each port keeps its own column, with outputs above inputs. Check the signal with live previews and audio meters, or open **LANshare** to watch feeds in a browser on your local network.
+Convert Blackmagic SDI to OMT and NDI, play network sources out over SDI, or connect one SDI port directly to another. Set a video standard for each output, route up to 16 audio channels and monitor network feeds in a browser with LANshare.
 
-![DeckLink Duo 2 with two running outputs, one running input and LANshare enabled](IO.png)
+The number of channels and the available input and output directions depend on your Blackmagic cards, external devices and driver configuration. Each port keeps its own column, with outputs above and inputs below.
 
-This is the successor to [SDI Converter 2](https://github.com/peteraellig/SDI_converter2). The installer and window title use **FastVideo IO-SDI-OMT**. Setup replaces the previous executable and keeps your channel settings.
+![DeckLink Quad 2 with eight SDI ports configured as three inputs and five outputs on Windows](docs/decklink-8.png)
+
+*Eight-channel example on Windows — a DeckLink Quad 2 with three inputs and five outputs. SDI 1 feeds SDI 3, SDI 2 feeds SDI 4, and three network sources feed SDI 5–7.*
+
+This is the successor to [SDI Converter 2](https://github.com/peteraellig/SDI_converter2). Setup replaces the previous executable and keeps your channel settings.
 
 ## Getting started
 
 1. Install Blackmagic Desktop Video and configure the card in Desktop Video Setup. For NDI, install [NDI Tools](https://ndi.video/tools/).
-2. Run the installer above. It includes .NET and the Visual C++ runtime. The interface also requires WebView2.
+2. Download the **Windows installer (.exe)** from the latest Windows release above and run it on Windows x64. It includes .NET and the Visual C++ runtime. The interface also requires WebView2.
 3. On a stopped port, choose **IN** to send SDI to the network or **OUT** to receive a network source. Set the network name or source, select the audio channels and click **Start**. Use **Start all** and **Stop all** to control the ports together.
 4. For browser viewing, enable **LANshare** and open the displayed address on a phone, tablet or computer on the same trusted network.
+
+## Video routing and standards conversion
+
+| Signal path | What you can do |
+| --- | --- |
+| SDI → OMT / NDI | Name the input and send OMT, NDI or both at once. Network streams keep the incoming SDI video format. |
+| OMT / NDI → SDI | Pick a network source for each output. New sources appear automatically. Check the live picture and audio level at each port. |
+| SDI → SDI | Select another SDI port as the source. The output reserves that input while running. The signal stays local. |
+
+For **upconversion, downconversion or cross-conversion**, set **Output format** on the SDI output. For example, feed a 1080i50 switcher from a 720p50 source. The converter handles resolution, progressive and interlaced video, colour, 4:3 and 16:9 framing, and frame rates including 50, 59.94 and 60 Hz. Choose **As the source** to follow the incoming format. Conversion requires a Direct3D 11 GPU.
+
+## Audio matrix, embedder and disembedder
+
+Direct SDI routing passes up to 16 channels through unchanged by default. To change the routing, open **Audio matrix** and clear **Audio unchanged**. For an OMT or NDI source, select **Matrix** under Audio. Click intersections to swap, duplicate or mute channels while the port is running.
+
+- **Swap language tracks.** Your feed carries English on 1/2 and German on 3/4. To put German first, route **3 → 1** and **4 → 2**, then **1 → 3** and **2 → 4** for English. Both stereo pairs keep their left and right channels.
+- **Embed live commentary.** Put the commentator’s USB interface on SDI channels 1/2 and the original stereo mix on 3/4. You can use up to eight audio devices per output, including Dante Virtual Soundcard.
+- **Disembed for monitoring.** Copy selected SDI input channels to headphones or an audio interface without changing the outgoing feed. On a direct SDI path, audio timing follows the video conversion. Adjust **Delay** to compensate for a display or audio device.
+- **Check levels.** Open **Audio meters** to see individual channel levels and identify which channels are being forwarded.
+
+## LANshare browser preview
+
+Enable **LANshare** and open the displayed address on a phone, tablet or computer on the same network. Select an OMT or NDI source, including any SDI input that FastVideo IO is sending to the network.
+
+**Direct SDI-to-SDI signals are unavailable in LANshare, including upconverted and downconverted signals.** A reserved SDI input cannot simultaneously send a network stream.
+
+On Windows, LANshare requires an NVIDIA GPU or Intel Quick Sync. Its window shows the viewer count, firewall status and settings.
 
 ## Port controls
 
 - **IN / OUT:** one button per port. A port that changes its side moves to the other container and keeps its column. Only directions the
   driver offers can be chosen, and only while the port is stopped.
-- **Output:** choose the OMT or NDI source from the list. Refresh searches the network again. A source that is not in the list can be typed in the settings of the port.
-- **Input:** type the name in the network and choose OMT, NDI or both. The video format is always the one of the SDI signal; there is no format conversion.
 - **Audio:** a group of four channels (1-4, 5-8, 9-12, 13-16), 8 or 16 channels, a stereo pair, one channel, or off. An input sends the chosen SDI channels.
-  An output puts the first channels of the source on the chosen SDI channels; channels the source does not have stay silent.
+  With a fixed channel selection, an output puts the first channels of the source on the chosen SDI channels; channels the source does not have stay silent.
 - **Live pictures** show what runs through each port, about five per second, only while the window is visible. The bar at the right edge is the audio level.
 - **Audio meters** opens a small floating window with the level of every channel: on an input all channels of the SDI signal, on an output all channels of the source.
   The channels that go on have a white number. Sound on channels that are not sent is pointed out. Only running ports are measured.
-- **LANshare** shows the OMT and NDI sources of the network in the browser of an iPad, phone or computer, also the running SDI inputs, which keep
-  sending as OMT or NDI. The button opens its window: switch, address for the iPad, firewall and settings. It runs as a process of its own beside the ports
-  and needs an NVIDIA graphics card or Intel Quick Sync. ○ off, ● on with the number of viewers, ⊘ not possible on this computer, ⚠ firewall not open yet.
 - **Update:** a newer version is announced at the start in a window of its own and with a button above the ports.
 - **Grey port:** another program uses it. It can be operated again as soon as it is free.
 - **Warnings:** a triangle at the port and a word in the status. A click on the triangle shows the reason in the log. Yellow = the port runs but something is missing, red = it stopped.
